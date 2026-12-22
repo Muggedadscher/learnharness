@@ -319,7 +319,7 @@ export function ModelControl({ chatId, onModelChange, seed, onFit }: {
 	};
 
 	return (
-		<div ref={containerRef} className="lh-composer-model relative flex items-center gap-1.5" data-testid="model-control"
+		<div ref={containerRef} className="lh-composer-model relative flex phone:min-w-0 items-center gap-1.5" data-testid="model-control"
 			style={{ "--lh-thinking-label-width": `${modelLabelCells(thinkingLabel)}ch` } as CSSProperties}>
 			<Hint
 				label={displayId ? `${displayProvider ? `${displayProvider}:` : ""}${displayId}` : "Model selector"}
@@ -342,6 +342,7 @@ export function ModelControl({ chatId, onModelChange, seed, onFit }: {
 			>
 				<ModelPickerPill
 					data-testid="stats-thinking"
+					className="phone:shrink-0"
 					onClick={() => {
 						if (entry === undefined) return;
 						openMenu("thinking");

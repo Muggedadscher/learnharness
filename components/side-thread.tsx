@@ -126,7 +126,7 @@ export function SideThreadBody({ state, chatId, draft, readDraft, dictation, onD
 			}}>
 			{!panelChrome && <FloatingWindowHeader title="Side question" testId="side-thread-header" startDrag={onDragStart}
 				icon={<MessageCircleQuestion aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />}
-				actions={<FloatingPinButton unpin={state.mode === "panel"} label={state.mode === "popover" ? "Dock side conversation" : "Float side conversation"}
+				actions={<FloatingPinButton className="phone:hidden" unpin={state.mode === "panel"} label={state.mode === "popover" ? "Dock side conversation" : "Float side conversation"}
 					title={state.mode === "popover" ? "Pin to side" : "Unpin to float"} onClick={state.mode === "popover" ? onExpand : onFloat} />}
 				close={onClose} closeLabel="Close side conversation" />}
 			<div ref={scrollRef} data-side-scroll="" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto font-prose">
@@ -222,7 +222,7 @@ export function SideThreadPopover({ state, chatId, composer, dockAnchor, onIniti
 		return placeSideThread({ ...anchorPlacement(anchor, composer, dockAnchor), viewport, contentHeight: natural + 26 });
 	}, [anchor, composer, dockAnchor]);
 	return <FloatingWindow boxRef={boxRef} title="Side question" testId="side-thread-popover" resizeTestPrefix="side-thread-resize"
-		zIndex={60} place={place} observeAnchor={observeAnchor} initialFrame={state.initialFrame} onFrameCommit={onFrameCommit}
+		zIndex={60} onPhoneDismiss={handlers.onClose} place={place} observeAnchor={observeAnchor} initialFrame={state.initialFrame} onFrameCommit={onFrameCommit}
 		onPlaced={() => {
 			const box = boxRef.current;
 			if (!box || state.restored) return;

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { GripVertical, Pin, PinOff } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isPhone } from "./phone";
 import { Button } from "./ui/button";
 import { HostCloseButton } from "./host-close-button";
 import { fitFloatingFrame, resizeFloatingFrame, type FloatingFrame, type FloatingPlacement, type FloatingResizeEdge, type FloatingViewport } from "./floating-window-geometry";
@@ -46,13 +47,15 @@ type PlaceWindow = (box: HTMLElement, viewport: FloatingViewport) => FloatingPla
 /** A painted floating frame; placement and the lifetime of its contents are
  * supplied by its caller. The chrome never takes focus on drag or resize. */
 export function FloatingWindow({ boxRef, title, place, observeAnchor, onPlaced, initialFrame, onFrameCommit, testId, resizeTestPrefix,
-	zIndex, className, avoidWindowControls = false, docked = false, children }: {
+	zIndex, className, avoidWindowControls = false, docked = false, onPhoneDismiss, children }: {
 	boxRef: RefObject<HTMLDivElement | null>;
 	title: string;
 	place: PlaceWindow;
 	observeAnchor?: (box: HTMLElement) => { area?: Element | null; dock?: Element | null };
 	avoidWindowControls?: boolean;
 	docked?: boolean;
+	/** On a phone, show as a bottom sheet; a tap on its backdrop calls this. */
+	onPhoneDismiss?: () => void;
 	onPlaced?: () => void;
 	initialFrame?: FloatingFrame;
 	onFrameCommit?: (frame: FloatingFrame) => void;
@@ -139,6 +142,7 @@ export function FloatingWindow({ boxRef, title, place, observeAnchor, onPlaced, 
 	const start = (event: ReactPointerEvent<HTMLElement>, edge?: FloatingResizeEdge) => {
 		const box = boxRef.current, win = box?.ownerDocument.defaultView;
 		if (event.button !== 0 || !box || !win || (!edge && (event.target as Element).closest("button"))) return;
+		if (onPhoneDismiss && isPhone()) return;
 		event.preventDefault();
 		const rect = box.getBoundingClientRect();
 		const current = frameRef.current ?? { x: rect.left, y: rect.top, width: rect.width, height: rect.height };
@@ -156,11 +160,14 @@ export function FloatingWindow({ boxRef, title, place, observeAnchor, onPlaced, 
 	const style: React.CSSProperties = frame ? { left: frame.x, top: frame.y, width: frame.width, height: frame.height }
 		: placement ? { ...placement.style, maxHeight: placement.maxHeight } : { left: 0, top: 0, visibility: "hidden" };
 	return <div ref={boxRef} role={docked ? "region" : "dialog"} aria-label={title} data-testid={testId} tabIndex={-1} data-lh-floating-window={docked ? undefined : ""}
-		style={docked ? undefined : { position: "fixed", zIndex, ...style }} className={cn("lh-no-drag flex min-h-0 flex-col overflow-hidden outline-none",
-			docked ? "relative flex-1" : "rounded-xl border bg-background/50 p-3 text-sm shadow-xl backdrop-blur-[18px]", className)}>
+		style={docked ? undefined : { position: "fixed", zIndex, ...style }}
+		onClick={onPhoneDismiss && !docked ? event => { if (event.target === event.currentTarget && isPhone()) onPhoneDismiss(); } : undefined}
+		className={cn("lh-no-drag flex min-h-0 flex-col overflow-hidden outline-none",
+			docked ? "relative flex-1" : "rounded-xl border bg-background/50 p-3 text-sm shadow-xl backdrop-blur-[18px]",
+			onPhoneDismiss && !docked && "lh-sheet phone:overflow-visible phone:bg-transparent phone:pb-[max(0.75rem,env(safe-area-inset-bottom))] phone:backdrop-blur-none", className)}>
 		{children(start)}
 		{!docked && RESIZE_HANDLES.map(({ edge, className }) => <div key={edge} aria-hidden="true" data-floating-resize={edge}
-			data-testid={resizeTestPrefix && (edge === "s" ? resizeTestPrefix : `${resizeTestPrefix}-${edge}`)} className={`absolute touch-none ${className}`}
+			data-testid={resizeTestPrefix && (edge === "s" ? resizeTestPrefix : `${resizeTestPrefix}-${edge}`)} className={cn("absolute touch-none", onPhoneDismiss && "phone:hidden", className)}
 			onPointerDown={event => start(event, edge)} />)}
 	</div>;
 }
@@ -185,7 +192,7 @@ export function FloatingWindowHeader({ title, startDrag, icon, actions, close, c
 }) {
 	return <div className={cn("flex shrink-0 items-center gap-1.5", startDrag && "cursor-grab touch-none select-none active:cursor-grabbing")}
 		data-testid={testId} onPointerDown={startDrag}>
-		{startDrag && <GripVertical aria-hidden="true" className="-ml-1 size-3.5 text-muted-foreground" />}
+		{startDrag && <GripVertical aria-hidden="true" className="-ml-1 size-3.5 text-muted-foreground phone:hidden" />}
 		{icon}
 		<span className="min-w-0 flex-1 truncate font-ui text-xs text-muted-foreground">{title}</span>
 		{actions}

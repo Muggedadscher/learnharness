@@ -443,7 +443,7 @@ export function Home({
 					{homeRecords.length > 1 && <div aria-hidden="true" className={`${RECORD_SLOT} invisible`}>
 						<div className={RECORD_TRIGGER}><RecordSwitcherLabel label={record.label} /></div>
 					</div>}
-					<div ref={setFolderFilterSlot} data-testid="graph-folder-filter-slot" className="pointer-events-auto empty:hidden" />
+					<div ref={setFolderFilterSlot} data-testid="graph-folder-filter-slot" className="pointer-events-auto empty:hidden phone:absolute phone:top-13 phone:left-3" />
 				</div>
 			)}
 			</div>

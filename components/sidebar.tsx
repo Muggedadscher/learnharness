@@ -70,7 +70,7 @@ import type { UpdateState } from "@/components/settings/update-settings.tsx";
 import { FilePathDropZone } from "@/components/file-path-drop-zone";
 import { PhoneRuntime, usePhone } from "@/components/phone";
 import { AccountEntry } from "@/components/account-entry";
-import { useStudyFolderConfigured } from "@/components/study-files";
+import { useStudyStatus } from "@/components/study-files";
 import type { DesktopUIPreferences } from "@/components/ui-preferences";
 export const SIDEBAR_AUTOCLOSE = 928;
 
@@ -483,7 +483,9 @@ function SessionsSidebar() {
 		window.localStorage.setItem(KIND_FILTER_KEY, f);
 	}, []);
 	const pathname = usePathname();
-	const studyFolder = useStudyFolderConfigured();
+	const studyStatus = useStudyStatus();
+	// Where accounts bring their own OpenCloud, the page is also where they connect it.
+	const studyFolder = studyStatus !== null && (studyStatus.configured || studyStatus.openCloud !== undefined);
 	const router = useRouter();
 	const { open: openSettings } = useSettingsDialog();
 

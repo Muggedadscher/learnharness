@@ -9,7 +9,8 @@ import type { Instances } from "./instances.ts";
 import { deviceName, LOOK_COOKIE, loginPage, messagePage, setupPage, startingPage } from "./pages.ts";
 import { answerFont } from "./fonts.ts";
 import { clientAddress, LoginLimiter } from "./rate-limit.ts";
-import { answerStudyFiles, studyFileRoute } from "./study-files.ts";
+import { CALLBACK, OpenCloudConnections } from "./opencloud.ts";
+import { studyFileRoute } from "./study-files.ts";
 
 export const GATEWAY_HEADER = "x-learnharness-gateway";
 const COOKIE = "lh_session";
@@ -30,8 +31,8 @@ export interface GatewayOptions {
 	trustedProxies?: ReadonlySet<string>;
 	/** Refuse plain HTTP once an HTTPS address exists. */
 	httpsOnly?: boolean;
-	/** The study folder's settings (LH_FILES_*) and LH_ALLOWED_HOSTS. */
-	files?: Record<string, string | undefined>;
+	/** Each account's own OpenCloud; without it, no account has a study folder. */
+	openCloud?: OpenCloudConnections;
 	log?: (message: string) => void;
 }
 
@@ -59,7 +60,7 @@ function withoutHopByHop(headers: http.IncomingHttpHeaders): http.OutgoingHttpHe
 	return Object.fromEntries(Object.entries(headers).filter(([name, value]) => value !== undefined && !HOP_BY_HOP.has(name) && !named.includes(name)));
 }
 
-export function createGateway({ store, instances, trustedProxies = new Set(), httpsOnly = false, files = {}, log = console.log }: GatewayOptions): http.Server {
+export function createGateway({ store, instances, trustedProxies = new Set(), httpsOnly = false, log = console.log, openCloud = new OpenCloudConnections(store.directory, {}, log) }: GatewayOptions): http.Server {
 	const limiter = new LoginLimiter();
 	const live = new Map<http.ServerResponse, { token: string; account: string }>();
 	const startedAt = new Map<string, number>();
@@ -147,7 +148,7 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 	function overview(id: string, session: Session) {
 		const { name, admin } = store.get(id)!;
 		return {
-			id, name, admin,
+			id, name, admin, openCloud: openCloud.state(id),
 			signedIn: store.list().filter((entry) => entry.id !== id && session.accounts.includes(entry.id)).map((entry) => ({ id: entry.id, name: entry.name })),
 			accounts: admin ? store.list().filter((entry) => entry.id !== id).map((entry) => ({ id: entry.id, name: entry.name, locked: entry.locked })) : [],
 			devices: store.devices(id).map((device) => ({ name: deviceName(device.device), seenAt: device.seenAt, current: device === session })),
@@ -158,6 +159,23 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 		startedAt.set(account.id, Date.now());
 		try { await instances.start(account); }
 		catch (error) { log(`could not start instance ${account.id}: ${(error as Error).message}`); }
+	}
+
+	/** Its own errors are for the learner; anything else is a technical one. */
+	async function withOpenCloud<T>(work: () => Promise<T>): Promise<T> {
+		try { return await work(); }
+		catch (error) {
+			if (error instanceof AccountError) throw error;
+			log(`OpenCloud: ${(error as Error).message}`);
+			throw new AccountError("OpenCloud did not answer as expected. Please try again.");
+		}
+	}
+	/** What the agent may read follows the study folder. */
+	async function applyMount(account: Account, before: string | undefined) {
+		if (openCloud.mount(account.id) === before) return;
+		// Its open pages' event streams would hold up the restart until systemd gives up.
+		for (const [response, { account: id }] of live) if (id === account.id) response.destroy();
+		await startInstance(account);
 	}
 
 	async function auth(request: http.IncomingMessage, response: http.ServerResponse, url: URL): Promise<void> {
@@ -172,7 +190,9 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 		}
 		if (route === "GET /auth/setup" || route === "POST /auth/setup") {
 			if (!empty) return redirect(response, "/auth/login");
-			if (!privateAddress(address)) throw new HttpError(403, "The first account can only be created from the home network.");
+			// A proxy nobody has declared yet makes the whole internet look like home.
+			const undeclared = request.headers["x-forwarded-for"] !== undefined && !trustedProxies.has((request.socket.remoteAddress ?? "").replace(/^::ffff:/i, ""));
+			if (undeclared || !privateAddress(address)) throw new HttpError(403, "The first account can only be created from the home network.");
 			if (request.method !== "POST") return html(response, 200, setupPage(context(request)));
 			checkSameOrigin(request);
 			const form = await readForm(request);
@@ -222,6 +242,18 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 		const { account, token, session } = current;
 		if (route === "GET /auth") return redirect(response, "/");
 		if (route === "GET /auth/account") return json(response, 200, overview(account.id, session));
+		if (route === "GET /auth/opencloud/start" || route === `GET ${CALLBACK}`) {
+			try {
+				if (route === "GET /auth/opencloud/start") return redirect(response, openCloud.signInAddress(url.searchParams.get("state"), token, account.id));
+				const before = openCloud.mount(account.id);
+				await withOpenCloud(() => openCloud.finish(url.searchParams, token, account));
+				await applyMount(account, before);
+				return redirect(response, "/files");
+			} catch (error) {
+				if (!(error instanceof AccountError)) throw error;
+				return html(response, 400, messagePage("OpenCloud is not connected", error.message, context(request)));
+			}
+		}
 		const done = () => json(response, 200, overview(account.id, session));
 		if (request.method !== "POST") throw new HttpError(404, "This page does not exist.");
 		checkSameOrigin(request);
@@ -250,6 +282,26 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 				await store.setPassword(account.id, form.get("password") ?? "");
 				store.signOutEverywhere(account.id, token);
 				closeStale();
+				return done();
+			}
+			if (route.startsWith("POST /auth/opencloud/")) {
+				const before = openCloud.mount(account.id);
+				switch (route) {
+					case "POST /auth/opencloud/connect": {
+						// OpenCloud's sign-in returns only to a registered https address.
+						if (!isHttps(request)) throw new AccountError("Please open LearnHarness at its https address to connect OpenCloud.");
+						const state = await withOpenCloud(() => openCloud.begin(token, account.id, `https://${request.headers.host}`));
+						return go(request, response, `/auth/opencloud/start?${new URLSearchParams({ state })}`);
+					}
+					case "POST /auth/opencloud/folder":
+						await withOpenCloud(() => openCloud.chooseFolder(account.id, form.get("path") ?? ""));
+						break;
+					case "POST /auth/opencloud/disconnect":
+						await openCloud.disconnect(account.id);
+						break;
+					default: throw new HttpError(404, "This page does not exist.");
+				}
+				await applyMount(account, before);
 				return done();
 			}
 			if (!account.admin) throw new HttpError(403, "Only an account that manages the others may do this.");
@@ -289,6 +341,7 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 						throw new AccountError(`${target.name} is locked, but the data could not be removed. Please try again.`);
 					}
 					store.remove(target.id);
+					await openCloud.disconnect(target.id);
 					log(`account ${target.id} removed by ${account.id}`);
 					return done();
 			}
@@ -345,11 +398,11 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 			if (httpsOnly && !isHttps(request)) throw new HttpError(403, "Please use the https address.");
 			if (url.pathname === "/auth" || url.pathname.startsWith("/auth/")) return await auth(request, response, url);
 			const current = signedIn(request);
-			const fileRoute = current && studyFileRoute(request.method, url.pathname, files);
+			const fileRoute = current && studyFileRoute(request, url, current.account, openCloud);
 			if (current && fileRoute) {
 				live.set(response, { token: current.token, account: current.account.id });
 				response.on("close", () => live.delete(response));
-				return await answerStudyFiles(fileRoute, request, response, isHttps(request) ? "https" : "http", files);
+				return await fileRoute(isHttps(request) ? "https" : "http", response);
 			}
 			if (current) return forward(request, response, current.account, current.token);
 			if (PUBLIC_FILES.has(url.pathname) && request.method === "GET") {

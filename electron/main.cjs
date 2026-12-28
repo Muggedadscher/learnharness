@@ -36,7 +36,7 @@ const { desktopAPIHeaders } = require("./desktop-api.cjs");
 const { repointDesktopEntries } = require("./desktop-entry.cjs");
 const { registerUIPreferences } = require("./ui-preferences.cjs");
 const { openWebSubscriptionBrowser } = require("./web-subscription-browser.cjs");
-const { isStudyFile, STUDY_FILE_WINDOW, readServer, saveServer, askForServer, reachServer } = require("./server-connection.cjs");
+const { isStudyFile, staysOnSignInPage, STUDY_FILE_WINDOW, readServer, saveServer, askForServer, reachServer } = require("./server-connection.cjs");
 const { randomBytes } = require("node:crypto");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
@@ -422,6 +422,7 @@ function createWindow(url, beforeLoad) {
 	});
 
 	win.webContents.on("will-navigate", (event, target) => {
+		if (remoteServer && staysOnSignInPage(win.webContents.getURL(), target, remoteServer)) return;
 		if (new URL(target).origin !== allowedOrigin()) {
 			event.preventDefault();
 			openExternalLink(target);

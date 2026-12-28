@@ -45,19 +45,35 @@ Restart with `systemctl restart learnharness-gateway`. Streams need no proxy set
 
 ## Study folder
 
-One folder of an OpenCloud user becomes **Files** in the sidebar and a second choice behind the paperclip. The learner can upload, open, download, rename, move, delete and restore there; all accounts share it. Set in `/etc/learnharness/files.env` (mode `0600`):
+Each account connects its own OpenCloud: **Files** in the sidebar, **Connect OpenCloud**, sign in there, choose a folder. The learner can upload, open, download, rename, move, delete and restore in it, and attach from it. The sign-in needs the https address above. Set in `/etc/learnharness/files.env`:
 
 | Setting | Value |
 | --- | --- |
 | `LH_FILES_URL` | OpenCloud's address |
-| `LH_FILES_USER`, `LH_FILES_TOKEN` | The user and an app token (`opencloud auth-app create --user-name=NAME --expiration=8760h`). The token opens that user's whole account. Only the gateway holds it, never a process with an agent in it, and it never leaves the study folder. |
-| `LH_FILES_ROOT` | The folder in the user's personal space, such as `Documents/Study` |
-| `LH_FILES_MOUNT` | The same folder as a read-only mount on this server. The agent reads files here. Without it, Files works but nothing can be attached. |
+| `LH_FILES_MOUNT` | Optional: a folder of one OpenCloud user as a read-only mount on this server |
+| `LH_FILES_MOUNT_USER`, `LH_FILES_MOUNT_ROOT` | Whose folder that is, and which one in the personal space, such as `Documents/Study` |
 
+And allow the sign-in in OpenCloud, with an `idp.yaml` next to its `opencloud.yaml`. The list replaces OpenCloud's own, so its four clients (`web`, `OpenCloudDesktop`, `OpenCloudAndroid`, `OpenCloudIOS`) must come first, exactly as in `idp/tmp/identifier-registration.yaml` of its data folder. Restart OpenCloud afterwards.
+
+```yaml
+clients:
+  # … the four existing clients …
+  - id: LearnHarness
+    name: LearnHarness
+    trusted: true
+    redirect_uris: ["https://learn.example.org/auth/opencloud/callback"]
+```
+
+- The gateway keeps an app token of each connected account, renews it by itself and removes it at OpenCloud when the account disconnects or is deleted. A token opens that user's whole OpenCloud, so no process with an agent in it ever holds one, and it never leaves the chosen folder.
+- With the mount, the agent searches and reads the study folder itself, but only for an account that has signed in as that OpenCloud user and only inside its study folder. Everywhere else it gets a copy of each attached file (up to 64 MiB) in the account's uploads.
 - The agent has no tool that changes these files, and the mount must be read-only so that nothing else can either.
 - Nothing is overwritten: a taken name gets a number. Names a Mac cannot keep apart (case, spelling of umlauts) count as taken. Deleted items go to OpenCloud's trash; emptying it is left to OpenCloud.
 - Afterwards: `systemctl restart learnharness-gateway`. It restarts the accounts' instances itself when their settings changed.
-- The code is in [`src/server/files.ts`](../src/server/files.ts), measured against OpenCloud 9.1.
+- The code is in [`gateway/opencloud.ts`](../gateway/opencloud.ts) and [`src/server/files.ts`](../src/server/files.ts), measured against OpenCloud 9.1.
+
+## New accounts
+
+A `settings.json` and a `themes` folder in `/etc/learnharness/new-account`, copied from the data folder of an account, are what every new account starts with. Afterwards each account changes them for itself.
 
 ## iPhone
 
@@ -68,9 +84,9 @@ Any browser works. The small app in [`ios/`](../ios/README.md) adds file preview
 | Path | Content |
 | --- | --- |
 | `/var/lib/learnharness/ACCOUNT/data` | Sessions, graph, settings, uploads |
-| `/var/lib/learnharness-gateway` | Accounts (scrypt hashes) and signed-in devices |
+| `/var/lib/learnharness-gateway` | Accounts (scrypt hashes), signed-in devices and the OpenCloud tokens |
 | `/var/lib/learnharness-removed` | Deleted accounts, kept for 30 days |
-| `/etc/learnharness` | Gateway settings, the Claude token and the study folder's token |
+| `/etc/learnharness` | Gateway settings, the Claude token and shared keys |
 
 Back up all four. If the only administrator forgets the password, nobody can reset it in the browser; restore `accounts.json` from a backup.
 

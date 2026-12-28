@@ -74,7 +74,7 @@ export function writeFileAtomic(file: string, text: string): void {
 
 /** Only a missing file means "nothing yet". A damaged one stops the gateway:
  * treating it as empty would reopen the first-run setup. */
-function readRecord<T>(file: string, empty: T): T {
+export function readRecord<T>(file: string, empty: T): T {
 	let text: string;
 	try { text = fs.readFileSync(file, "utf8"); }
 	catch (error) {

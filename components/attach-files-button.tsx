@@ -6,7 +6,7 @@ import { PaperclipIcon } from "lucide-react";
 import { directoryReferencePath, quoteFilePath } from "@/src/core";
 import { Hint } from "@/components/ui/hint";
 import { INSERT_FILE_PATHS_EVENT } from "@/components/path-input";
-import { StudyPicker, useStudyFolderConfigured } from "@/components/study-files";
+import { agentPaths, StudyPicker, useStudyStatus, type StudyPick } from "@/components/study-files";
 import { hasLocalPaths, uploadFiles } from "@/components/upload-files";
 import { InteractionLayerOwner, useInteractionLayer, useInteractionLayers, useOptionalInteractionLayers } from "./interaction-layers";
 import { INTERACTION_LAYER_Z_BASE } from "./host-dialog";
@@ -81,13 +81,14 @@ function AttachmentPopup({ anchorRef, rootRef, open, close, children }: {
  * are uploaded and their server paths enter the draft instead. The separate
  * native folder choice is desktop only and returns the directory itself,
  * including an empty directory. Where a study folder is connected, its files
- * are the second choice; they are already on the server and are not copied.
+ * are the second choice; the agent reads them in place where it can, and
+ * otherwise gets a copy.
  */
 export function AttachFilesButton({ editorRef }: { editorRef: React.RefObject<HTMLDivElement | null> }) {
 	const controller = useOptionalInteractionLayers();
 	const pickerRef = useRef<HTMLInputElement>(null);
 	const desktop = useDesktopPaths();
-	const studyFolder = useStudyFolderConfigured() && !desktop;
+	const studyFolder = useStudyStatus()?.configured === true && !desktop;
 	const [picking, setPicking] = useState(false);
 	const menu = desktop || studyFolder;
 	const menuLabel = desktop ? "Attach files or a folder" : "Attach files";
@@ -165,6 +166,17 @@ export function AttachFilesButton({ editorRef }: { editorRef: React.RefObject<HT
 			editor.dispatchEvent(new CustomEvent(INSERT_FILE_PATHS_EVENT, { detail: paths }));
 		}
 	};
+	const attachFromStudyFolder = async (picks: StudyPick[]) => {
+		const editor = editorRef.current;
+		setPicking(false);
+		setUploading(true);
+		try {
+			const paths = await agentPaths(picks, setNotice);
+			setNotice("");
+			if (editor?.isConnected && editor === editorRef.current) editor.dispatchEvent(new CustomEvent(INSERT_FILE_PATHS_EVENT, { detail: paths }));
+		} catch (error) { setNotice((error as Error).message); }
+		finally { setUploading(false); }
+	};
 	return (
 		<div className="relative shrink-0"
 			onBlur={(event) => { if (isInteractionScopeEligible(popupRef.current ?? buttonRef.current, controller) && !event.currentTarget.contains(event.relatedTarget) && !popupRef.current?.contains(event.relatedTarget)) setOpen(false); }}>
@@ -212,10 +224,7 @@ export function AttachFilesButton({ editorRef }: { editorRef: React.RefObject<HT
 						onClick={() => { if (desktop) void chooseFolder(); else { setOpen(false); setPicking(true); } }}>{desktop ? "Folder" : "From the study folder"}</button>
 				</> : notice}
 			</div></AttachmentPopup>}
-			{picking && <StudyPicker mode="files" title="Attach from the study folder" confirm="Attach" onClose={() => setPicking(false)} onPick={(paths) => {
-				setPicking(false);
-				editorRef.current?.dispatchEvent(new CustomEvent(INSERT_FILE_PATHS_EVENT, { detail: paths }));
-			}} />}
+			{picking && <StudyPicker mode="files" title="Attach from the study folder" confirm="Attach" onClose={() => setPicking(false)} onPick={(picks) => void attachFromStudyFolder(picks)} />}
 		</div>
 	);
 }

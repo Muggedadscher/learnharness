@@ -6,6 +6,7 @@
  * both stay away.
  */
 import { useSyncExternalStore } from "react";
+import type { OpenCloudState } from "@/lib/study-files";
 
 export interface Account { id: string; name: string }
 export interface AccountOverview extends Account {
@@ -15,6 +16,7 @@ export interface AccountOverview extends Account {
 	signedIn: Account[];
 	accounts: (Account & { locked: boolean })[];
 	devices: { name: string; seenAt: number; current: boolean }[];
+	openCloud: OpenCloudState | null;
 }
 
 let current: Account | null = null;

@@ -1,14 +1,28 @@
 import * as fs from "node:fs";
-import { SETTINGS_FILE } from "../../config.ts";
+import * as path from "node:path";
+import { PATHS, SETTINGS_FILE, THEMES_DIR } from "../../config.ts";
 import { CLAUDE_CODE_PROVIDER } from "../core/contracts/claude-code.ts";
 import { CURRENT_SETTINGS_VERSION } from "../core/settings.ts";
 import { settingsStore } from "../store/settings.ts";
 
-/** On a server whose owner has stored a Claude token, a new account can learn
- * at once: Claude Code is on and each slot names a model. Only an account that
- * never saved a setting gets this; afterwards every choice is its own. */
+/** A new account on a server can learn at once. It starts with the settings and
+ * themes the owner has put into LH_NEW_ACCOUNT_DIR, laid out like a data folder.
+ * Without them, but with the owner's Claude token, Claude Code is on and each
+ * slot names a model. Only an account that never saved a setting gets this;
+ * afterwards every choice is its own. */
 export function prepareNewAccount(): void {
-	if (!process.env.LH_GATEWAY_SECRET || !process.env.CLAUDE_CODE_OAUTH_TOKEN || fs.existsSync(SETTINGS_FILE)) return;
+	if (!process.env.LH_GATEWAY_SECRET || fs.existsSync(SETTINGS_FILE)) return;
+	const template = process.env.LH_NEW_ACCOUNT_DIR;
+	const settings = template && path.join(/* turbopackIgnore: true */ template, path.basename(SETTINGS_FILE));
+	if (settings && fs.existsSync(settings)) {
+		fs.mkdirSync(PATHS.data, { recursive: true });
+		const themes = path.join(/* turbopackIgnore: true */ template, path.basename(THEMES_DIR));
+		if (fs.existsSync(themes) && !fs.existsSync(THEMES_DIR)) fs.cpSync(themes, THEMES_DIR, { recursive: true });
+		// Last, because an account with settings is no longer new.
+		settingsStore.writeSettings(JSON.parse(fs.readFileSync(settings, "utf8")));
+		return;
+	}
+	if (!process.env.CLAUDE_CODE_OAUTH_TOKEN) return;
 	settingsStore.writeSettings({
 		version: CURRENT_SETTINGS_VERSION,
 		claudeCode: { enabled: true },

@@ -15,8 +15,9 @@
  * Settings (environment, all or nothing):
  *   LH_FILES_URL    OpenCloud address
  *   LH_FILES_USER   user name, with LH_FILES_TOKEN, an app token of that user
- *   LH_FILES_ROOT   folder in the user's personal space
- *   LH_FILES_MOUNT  optional: the same folder as the agent sees it
+ *   LH_FILES_ROOT   folder in the user's personal space, "/" for all of it
+ *   LH_FILES_MOUNT  optional: the same folder as the agent sees it, or, with
+ *                   LH_FILES_MOUNT_ROOT, that folder of the same space
  */
 import { DOMParser } from "linkedom";
 import {
@@ -27,7 +28,7 @@ import { uploadFileName } from "./uploads.ts";
 import { apiRequestRefusal } from "./desktop-access.ts";
 
 type Env = Record<string, string | undefined>;
-interface Settings { origin: string; authorization: string; root: string; mount: string | null }
+interface Settings { origin: string; authorization: string; root: string; mount: (path: string) => string | null }
 
 class FilesError extends Error {
 	readonly status: number;
@@ -46,9 +47,23 @@ function settings(env: Env): Settings {
 	return {
 		origin: new URL(env.LH_FILES_URL!).origin,
 		authorization: `Basic ${Buffer.from(`${env.LH_FILES_USER}:${env.LH_FILES_TOKEN}`).toString("base64")}`,
-		root: checkedPath(env.LH_FILES_ROOT!.replace(/^\/+|\/+$/g, "")),
-		mount: env.LH_FILES_MOUNT?.replace(/\/+$/, "") || null,
+		root: checkedPath(trimmed(env.LH_FILES_ROOT!)),
+		mount: (path) => mountedPath(env, path),
 	};
+}
+
+const trimmed = (path: string) => path.replace(/^\/+|\/+$/g, "");
+
+/** Where the agent reads `path` of the study folder; null where nothing is
+ * mounted. With `above`, a study folder around the mounted one counts too. */
+export function mountedPath(env: Env, path: string, { above = false } = {}): string | null {
+	const mount = env.LH_FILES_MOUNT?.replace(/\/+$/, "");
+	if (!mount) return null;
+	const root = trimmed(env.LH_FILES_ROOT ?? "");
+	const wanted = joinStudyPath(root, path).split("/").filter(Boolean), mounted = trimmed(env.LH_FILES_MOUNT_ROOT ?? root).split("/").filter(Boolean);
+	const same = (count: number) => wanted.slice(0, count).every((part, index) => part.normalize("NFC") === mounted[index]?.normalize("NFC"));
+	if (wanted.length >= mounted.length && same(mounted.length)) return [mount, ...wanted.slice(mounted.length)].join("/");
+	return above && same(wanted.length) ? mount : null;
 }
 
 /** Existing names may be anything the storage allows, but never a way out. */
@@ -89,7 +104,7 @@ async function send(config: Settings, url: string, init: RequestInit & { duplex?
 	}
 	if (response.status === 401) {
 		await response.body?.cancel();
-		throw new FilesError(502, "The storage refused the sign-in. Its app token may have expired.");
+		throw new FilesError(502, "OpenCloud refused the app token. Connect OpenCloud again under Settings > Account.");
 	}
 	return response;
 }
@@ -200,7 +215,8 @@ async function studyTrash(config: Settings): Promise<TrashEntry[]> {
 	const items = await propfind(config, `/dav/spaces/trash-bin/${encoded(await spaceId(config))}/`, "<oc:trashbin-original-location/><oc:trashbin-delete-datetime/><oc:size/><d:getcontentlength/>");
 	return items.flatMap((item) => {
 		const location = (item.properties.get("trashbin-original-location") ?? "").replace(/^\/+/, "");
-		return item.path && location.startsWith(`${config.root}/`) ? [{ key: item.path, original: location.slice(config.root.length + 1), item }] : [];
+		const inside = config.root && `${config.root}/`;
+		return item.path && location.startsWith(inside) ? [{ key: item.path, original: location.slice(inside.length), item }] : [];
 	});
 }
 
@@ -302,7 +318,7 @@ export function filesListResponse(request: Request, env: Env = process.env): Pro
 	return answer(request, async () => {
 		if (new URL(request.url).searchParams.has("status")) return Response.json({ configured: filesConfigured(env) }, { headers: HEADERS });
 		const config = settings(env), path = checkedPath(requestedPath(request));
-		const folder: StudyFolder = { path, entries: await listFolder(config, path), mount: config.mount && joinStudyPath(config.mount, path) };
+		const folder: StudyFolder = { path, entries: await listFolder(config, path), mount: config.mount(path) };
 		return Response.json(folder, { headers: HEADERS });
 	});
 }
@@ -387,6 +403,6 @@ export async function filesUploadResponse(request: Request, env: Env = process.e
 				body: length === "0" ? new Uint8Array() : request.body,
 			}), [201, 204], { 409: "The folder no longer exists." });
 		} finally { uploading.delete(reserved); }
-		return Response.json({ path, mount: config.mount && joinStudyPath(config.mount, path) }, { headers: HEADERS });
+		return Response.json({ path, mount: config.mount(path) }, { headers: HEADERS });
 	});
 }

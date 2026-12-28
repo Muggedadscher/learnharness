@@ -9,7 +9,7 @@ import { ChevronRightIcon, FileIcon, FolderIcon, HardDriveIcon } from "lucide-re
 import { directoryReferencePath } from "@/src/core";
 import { HostDialog } from "@/components/host-dialog";
 import { Button } from "@/components/ui/button";
-import { joinStudyPath, type StudyChange, type StudyEntry, type StudyFolder } from "@/lib/study-files";
+import { joinStudyPath, type StudyChange, type StudyEntry, type StudyFolder, type StudyStatus } from "@/lib/study-files";
 
 const UNREACHABLE = "Could not reach the server.";
 
@@ -52,32 +52,47 @@ export function uploadToStudyFolder(folder: string, file: File, onProgress: (sha
 	});
 }
 
-/** Whether a study folder is connected; asked once per page load. */
-let configured: Promise<boolean> | undefined;
-export function useStudyFolderConfigured(): boolean {
-	const [value, setValue] = useState(false);
+/** Asked once per page load; a changed connection loads the page again. */
+let status: Promise<StudyStatus | null> | undefined;
+/** Null while asking, and when nobody answers. */
+export function useStudyStatus(): StudyStatus | null {
+	const [value, setValue] = useState<StudyStatus | null>(null);
 	useEffect(() => {
 		let ended = false;
-		configured ??= studyRequest<{ configured: boolean }>("/api/files?status").then((result) => result.configured === true).catch(() => { configured = undefined; return false; });
-		void configured.then((result) => { if (!ended) setValue(result); });
+		status ??= studyRequest<StudyStatus>("/api/files?status").catch(() => { status = undefined; return null; });
+		void status.then((result) => { if (!ended) setValue(result); });
 		return () => { ended = true; };
 	}, []);
 	return value;
 }
 
+export interface StudyPick { path: string; folder: boolean; /** As the agent reads it, or null. */ agentPath: string | null }
+/** What the agent gets to read. A file it cannot reach is copied to the
+ * account's uploads, one after another. */
+export async function agentPaths(picks: readonly StudyPick[], onProgress: (message: string) => void = () => {}): Promise<string[]> {
+	const paths: string[] = [], copies = picks.filter((pick) => pick.agentPath === null).length;
+	for (const pick of picks) {
+		if (pick.agentPath === null) {
+			onProgress(copies === 1 ? "Attaching…" : `Attaching ${paths.length + 1} of ${picks.length}…`);
+			paths.push((await studyRequest<{ path: string }>(`/api/files/attach?${new URLSearchParams({ path: pick.path })}`, { method: "POST" })).path);
+		} else paths.push(pick.folder ? directoryReferencePath(pick.agentPath) : pick.agentPath);
+	}
+	return paths;
+}
+
 /** One folder's content, reloaded when the learner comes back to the page. */
-export function useStudyFolder(path: string, active = true) {
+export function useStudyFolder(path: string, { active = true, whole = false } = {}) {
 	const [state, setState] = useState<{ path: string; folder?: StudyFolder; error?: string }>({ path });
 	const latest = useRef(0);
 	const reload = useCallback(async () => {
 		const turn = ++latest.current;
 		try {
-			const folder = await studyRequest<StudyFolder>(`/api/files?${new URLSearchParams({ path })}`);
+			const folder = await studyRequest<StudyFolder>(`/api/files?${new URLSearchParams({ path, ...(whole ? { whole: "1" } : {}) })}`);
 			if (turn === latest.current) setState({ path, folder });
 		} catch (error) {
 			if (turn === latest.current) setState((current) => ({ path, folder: current.path === path ? current.folder : undefined, error: (error as Error).message }));
 		}
-	}, [path]);
+	}, [path, whole]);
 	useEffect(() => {
 		if (!active) return;
 		const requests = latest;
@@ -109,9 +124,9 @@ export function StudyBreadcrumb({ path, onOpen }: { path: string; onOpen: (path:
 }
 
 /** The rows. A folder opens; what a file does is the caller's `renderFile`. */
-export function StudyList({ path, entries, selected, onToggle, onOpen, renderFile }: {
+export function StudyList({ path, entries, selected, onToggle, canToggle = () => true, onOpen, renderFile }: {
 	path: string; entries: StudyEntry[]; onOpen: (path: string) => void;
-	selected?: ReadonlySet<string>; onToggle?: (path: string) => void;
+	selected?: ReadonlySet<string>; onToggle?: (path: string) => void; canToggle?: (entry: StudyEntry) => boolean;
 	renderFile?: (path: string, entry: StudyEntry, content: ReactNode, className: string) => ReactNode;
 }) {
 	return <ul data-testid="study-list" className="divide-y divide-border/60">
@@ -127,10 +142,10 @@ export function StudyList({ path, entries, selected, onToggle, onOpen, renderFil
 				</span>
 			</>;
 			return <li key={entry.name} className="flex items-center hover:bg-accent/40">
-				{onToggle && <label className="flex shrink-0 cursor-pointer items-center self-stretch pl-4 pr-3">
+				{onToggle && canToggle(entry) && <label className="flex shrink-0 cursor-pointer items-center self-stretch pl-4 pr-3">
 					<input type="checkbox" aria-label={`Select ${entry.name}`} checked={selected?.has(full) ?? false} onChange={() => onToggle(full)} className="size-4 accent-primary" />
 				</label>}
-				{!onToggle && <span className="w-4 shrink-0" />}
+				{!onToggle ? <span className="w-4 shrink-0" /> : !canToggle(entry) && <span className="w-11 shrink-0" />}
 				{entry.folder ? <button type="button" onClick={() => onOpen(full)} className={className}>{content}<ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden /></button>
 					: renderFile ? renderFile(full, entry, content, className) : <span className={`${className} opacity-50`}>{content}</span>}
 			</li>;
@@ -140,25 +155,27 @@ export function StudyList({ path, entries, selected, onToggle, onOpen, renderFil
 
 /** The dialog of both pickers. `files` picks any number of files and folders;
  * `folder` picks the open folder as the target of a move. */
-export function StudyPicker({ mode, title, confirm, start = "", blocked = [], onPick, onClose }: {
+export function StudyPicker({ mode, title, confirm, start = "", blocked = [], whole, onPick, onClose }: {
 	mode: "files" | "folder"; title: string; confirm: string; start?: string;
 	/** Folders being moved: a folder cannot go into itself. */
 	blocked?: readonly string[];
-	/** Paths as the agent reads them (`files`) or one study path (`folder`). */
-	onPick: (paths: string[]) => void; onClose: () => void;
+	/** The whole OpenCloud space, to choose the study folder in it. */
+	whole?: boolean;
+	/** Any number of files and folders (`files`) or the open folder (`folder`). */
+	onPick: (picks: StudyPick[]) => void; onClose: () => void;
 }) {
 	const [path, setPath] = useState(start);
-	const [picked, setPicked] = useState<ReadonlyMap<string, string>>(new Map());
-	const { folder, error } = useStudyFolder(path);
+	const [picked, setPicked] = useState<ReadonlyMap<string, StudyPick>>(new Map());
+	const copies = useStudyStatus()?.openCloud !== undefined;
+	const { folder, error } = useStudyFolder(path, { whole });
 	const entries = folder?.entries.filter((entry) => mode === "files" || (entry.folder && !blocked.includes(joinStudyPath(path, entry.name)))) ?? [];
 	const mount = folder?.mount ?? null;
 	const toggle = (full: string) => setPicked((current) => {
 		const next = new Map(current);
 		if (next.delete(full)) return next;
 		const entry = entries.find((candidate) => joinStudyPath(path, candidate.name) === full);
-		if (!entry || !mount) return current;
-		const agentPath = joinStudyPath(mount, entry.name);
-		return next.set(full, entry.folder ? directoryReferencePath(agentPath) : agentPath);
+		if (!entry || (!mount && (entry.folder || !copies))) return current;
+		return next.set(full, { path: full, folder: entry.folder, agentPath: mount && joinStudyPath(mount, entry.name) });
 	});
 	const ready = mode === "files" ? picked.size > 0 : Boolean(folder);
 	return <HostDialog open onClose={() => { onClose(); return "closed"; }} aria-label={title}
@@ -170,15 +187,15 @@ export function StudyPicker({ mode, title, confirm, start = "", blocked = [], on
 		</div>
 		<div className="min-h-0 flex-1 overflow-y-auto">
 			{error && <p role="alert" className="px-4 py-3 text-xs text-destructive">{error}</p>}
-			{mode === "files" && folder && !mount && <p role="alert" className="px-4 py-3 text-xs text-destructive">The agent cannot read this folder: LH_FILES_MOUNT is not set on the server.</p>}
+			{mode === "files" && folder && !mount && !copies && <p role="alert" className="px-4 py-3 text-xs text-destructive">The agent cannot read this folder: LH_FILES_MOUNT is not set on the server.</p>}
 			{!folder && !error && <p role="status" className="px-4 py-3 text-xs text-muted-foreground">Loading…</p>}
 			{folder && entries.length === 0 && <p className="px-4 py-3 text-xs text-muted-foreground">{mode === "files" ? "This folder is empty." : "No folders in here."}</p>}
-			<StudyList path={path} entries={entries} onOpen={setPath} selected={new Set(picked.keys())} onToggle={mode === "files" ? toggle : undefined}
+			<StudyList path={path} entries={entries} onOpen={setPath} selected={new Set(picked.keys())} onToggle={mode === "files" ? toggle : undefined} canToggle={(entry) => mount !== null || !entry.folder}
 				renderFile={(full, _entry, content, className) => <button type="button" onClick={() => toggle(full)} className={className}>{content}</button>} />
 		</div>
 		<div className="flex justify-end gap-2 border-t p-3">
 			<Button variant="ghost" size="sm" onClick={onClose}>Cancel</Button>
-			<Button size="sm" data-testid="study-picker-confirm" disabled={!ready} onClick={() => onPick(mode === "files" ? [...picked.values()] : [path])}>{mode === "files" && picked.size > 1 ? `${confirm} (${picked.size})` : confirm}</Button>
+			<Button size="sm" data-testid="study-picker-confirm" disabled={!ready} onClick={() => onPick(mode === "files" ? [...picked.values()] : [{ path, folder: true, agentPath: mount }])}>{mode === "files" && picked.size > 1 ? `${confirm} (${picked.size})` : confirm}</Button>
 		</div>
 	</HostDialog>;
 }

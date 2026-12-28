@@ -11,6 +11,7 @@ import { promisify } from "node:util";
 import { writeFileAtomic, type Account } from "./store.ts";
 
 export interface Instances {
+	/** Also applies changed settings to a running one. */
 	start(account: Account): Promise<void>;
 	stop(account: Account): Promise<void>;
 	/** Stops it and sets its data aside; a root-owned unit deletes that later. */
@@ -28,18 +29,21 @@ function quoted(value: string): string {
 
 export class SystemdInstances implements Instances {
 	private directory: string;
-	private common: string;
-	/** `mount`: where the agents read the study folder. */
-	constructor(directory: string, hosts: string, mount?: string) {
+	private hosts: string;
+	private mount: (account: string) => string | undefined;
+	/** `mount`: where an account's agent reads its study folder. */
+	constructor(directory: string, hosts: string, mount: (account: string) => string | undefined) {
 		this.directory = directory;
-		this.common = `LH_ALLOWED_HOSTS=${hosts}\n${mount ? `LH_FILES_MOUNT=${quoted(mount)}\n` : ""}`;
+		this.hosts = hosts;
+		this.mount = mount;
 		fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
 	}
 	private environment(account: Account) { return path.join(this.directory, `${account.id}.env`); }
 
 	async start(account: Account): Promise<void> {
 		const file = this.environment(account);
-		const settings = `PORT=${account.port}\nLH_GATEWAY_SECRET=${account.secret}\n${this.common}`;
+		const mount = this.mount(account.id);
+		const settings = `PORT=${account.port}\nLH_GATEWAY_SECRET=${account.secret}\nLH_ALLOWED_HOSTS=${this.hosts}\n${mount ? `LH_FILES_MOUNT=${quoted(mount)}\n` : ""}`;
 		const changed = !fs.existsSync(file) || fs.readFileSync(file, "utf8") !== settings;
 		if (changed) writeFileAtomic(file, settings);
 		// A running instance reads its settings only when it starts.

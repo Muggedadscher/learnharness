@@ -8,13 +8,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DownloadIcon, FileIcon, FolderIcon, FolderInputIcon, FolderPlusIcon, MessageSquarePlusIcon, PencilIcon, RotateCcwIcon, Trash2Icon, UploadIcon, XIcon } from "lucide-react";
-import { directoryReferencePath } from "@/src/core";
 import { HostDialog } from "@/components/host-dialog";
+import { FilesSetup } from "@/components/open-cloud";
 import { TopBar } from "@/components/top-bar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-	changeStudyFolder, formatDate, formatSize, leaveDraftFiles, StudyBreadcrumb, studyContentUrl, StudyList, StudyPicker, studyRequest, uploadToStudyFolder, useStudyFolder,
+	agentPaths, changeStudyFolder, formatDate, formatSize, leaveDraftFiles, StudyBreadcrumb, studyContentUrl, StudyList, StudyPicker, studyRequest, uploadToStudyFolder, useStudyFolder, useStudyStatus,
 } from "@/components/study-files";
 import { joinStudyPath, studyName, studyNameProblem, studyParent, type StudyTrashItem } from "@/lib/study-files";
 
@@ -100,8 +100,14 @@ function TrashList({ onRestored }: { onRestored: (path: string) => void }) {
 interface Uploads { name: string; index: number; count: number; share: number }
 
 export function FilesView({ path, trash }: { path: string; trash: boolean }) {
+	const status = useStudyStatus();
+	return status?.openCloud && !status.configured ? <FilesSetup state={status.openCloud} /> : <StudyFiles path={path} trash={trash} asking={status === null} copies={status?.openCloud !== undefined} />;
+}
+
+/** `copies`: the agent gets a copy of a file that it cannot reach. */
+function StudyFiles({ path, trash, asking, copies }: { path: string; trash: boolean; asking: boolean; copies: boolean }) {
 	const router = useRouter();
-	const { folder, error, reload } = useStudyFolder(path, !trash);
+	const { folder, error, reload } = useStudyFolder(path, { active: !trash && !asking });
 	const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
 	const [dialog, setDialog] = useState<"folder" | "rename" | "move" | "delete" | null>(null);
 	const [notice, setNotice] = useState<{ text: string; failed?: boolean } | null>(null);
@@ -157,12 +163,14 @@ export function FilesView({ path, trash }: { path: string; trash: boolean }) {
 	};
 	useEffect(() => () => cancel.current?.abort(), []);
 
-	const startSession = () => {
-		leaveDraftFiles(chosen.map((full) => {
-			const agentPath = joinStudyPath(folder!.mount!, studyName(full));
-			return entryOf(full)?.folder ? directoryReferencePath(agentPath) : agentPath;
-		}));
-		router.push("/chat/new");
+	const mount = folder?.mount ?? null;
+	const learnable = mount !== null || (copies && chosen.every((full) => !entryOf(full)?.folder));
+	const startSession = async () => {
+		setBusy(true);
+		try {
+			leaveDraftFiles(await agentPaths(chosen.map((full) => ({ path: full, folder: entryOf(full)?.folder === true, agentPath: mount && joinStudyPath(mount, studyName(full)) })), (text) => setNotice({ text })));
+			router.push("/chat/new");
+		} catch (cause) { setNotice({ text: (cause as Error).message, failed: true }); setBusy(false); }
 	};
 
 	const hasFiles = (event: React.DragEvent) => !trash && Array.from(event.dataTransfer.types).includes("Files");
@@ -210,7 +218,7 @@ export function FilesView({ path, trash }: { path: string; trash: boolean }) {
 		</div>
 		{!trash && chosen.length > 0 && <div data-testid="study-actions" className="flex flex-wrap items-center gap-1 border-t bg-card px-3 py-2">
 			<span className="mr-auto px-1 text-xs text-muted-foreground">{chosen.length} selected</span>
-			{folder?.mount && <Button variant="ghost" size="sm" disabled={busy} onClick={startSession}><MessageSquarePlusIcon />Learn</Button>}
+			{learnable && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void startSession()}><MessageSquarePlusIcon />Learn</Button>}
 			{single && !entryOf(single)?.folder && <Button variant="ghost" size="sm" asChild><a href={studyContentUrl(single, true)} download><DownloadIcon />Download</a></Button>}
 			{single && <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDialog("rename")}><PencilIcon />Rename</Button>}
 			<Button variant="ghost" size="sm" disabled={busy} onClick={() => setDialog("move")}><FolderInputIcon />Move</Button>
@@ -221,7 +229,7 @@ export function FilesView({ path, trash }: { path: string; trash: boolean }) {
 		{dialog === "rename" && single && <NameDialog title="Rename" initial={studyName(single)} confirm="Rename" onClose={() => setDialog(null)}
 			onSubmit={async (name) => { await changeStudyFolder({ action: "rename", path: single, name }); setSelected(new Set()); await reload(); }} />}
 		{dialog === "move" && <StudyPicker mode="folder" title={`Move ${chosen.length === 1 ? studyName(chosen[0]!) : `${chosen.length} items`} to`} confirm="Move here" start={path} blocked={chosen} onClose={() => setDialog(null)}
-			onPick={([to]) => void each(chosen, (item) => changeStudyFolder({ action: "move", path: item, to: to! }), `Moved to ${to ? studyName(to) : "the study folder"}.`)} />}
+			onPick={([to]) => void each(chosen, (item) => changeStudyFolder({ action: "move", path: item, to: to!.path }), `Moved to ${to!.path ? studyName(to!.path) : "the study folder"}.`)} />}
 		{dialog === "delete" && <DeleteDialog paths={chosen} onClose={() => setDialog(null)}
 			onDelete={() => void each(chosen, (item) => changeStudyFolder({ action: "delete", path: item }), "Moved to the trash.")} />}
 		{dragging && <div className="pointer-events-none absolute inset-2 z-50 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-background/85 font-ui text-sm">Drop to upload into this folder</div>}

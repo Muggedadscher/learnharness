@@ -19,6 +19,8 @@ Environment=NODE_ENV=production HOSTNAME=127.0.0.1 LH_COMMUNITY_PLUGINS=0
 Environment=HOME=/var/lib/learnharness/%i LH_DATA_DIR=/var/lib/learnharness/%i/data LH_AUTH_FILE=/var/lib/learnharness/%i/auth.json
 # What the agent may read: uploads, plus LH_FILES_MOUNT, which the gateway passes on.
 Environment=LH_SOURCE_ROOTS=/var/lib/learnharness/%i/data/uploads
+# Settings and themes that a new account starts with.
+Environment=LH_NEW_ACCOUNT_DIR=/etc/learnharness/new-account
 Environment=PATH=/usr/local/bin:/usr/bin:/bin CHROME_PATH=/usr/bin/chromium
 EnvironmentFile=-/etc/learnharness/claude.env
 # Keys that every account shares, e.g. TAVILY_API_KEY for web search.

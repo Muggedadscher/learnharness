@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fakeOpenCloud } from "./fake-opencloud.ts";
 import type { Instances } from "../gateway/instances.ts";
 import { clientAddress, LoginLimiter } from "../gateway/rate-limit.ts";
+import { OpenCloudConnections } from "../gateway/opencloud.ts";
 import { createGateway, safeNext, type GatewayOptions } from "../gateway/server.ts";
 import { Store, type Account } from "../gateway/store.ts";
 
@@ -295,40 +296,154 @@ describe("sign-in gateway", () => {
 		await boot({ trustedProxies: new Set(["127.0.0.1"]) });
 		assert.equal((await call("/auth/setup", { headers: { "X-Forwarded-For": "203.0.113.7" } })).status, 403);
 		assert.equal((await call("/auth/setup", { headers: { "X-Forwarded-For": "10.1.2.3" } })).status, 200);
+		await boot();
+		assert.equal((await call("/auth/setup", { headers: { "X-Forwarded-For": "10.1.2.3" } })).status, 403, "through a proxy that is not declared");
 	});
 
-	it("answers the study folder itself and never tells an account's LearnHarness the token", async () => {
-		const cloud = await listen(fakeOpenCloud());
-		const files = { LH_FILES_URL: `http://127.0.0.1:${cloud}`, LH_FILES_USER: "learner", LH_FILES_TOKEN: "token", LH_FILES_ROOT: "Study" };
-		await boot({ files });
-		const account = await store.create("Anna", PASSWORD, { first: true });
-		await backend(account);
-		const cookie = (await login("Anna")).cookie!;
-		const origin = { Origin: `http://127.0.0.1:${port}`, "Content-Type": "application/json" };
-		assert.equal((await fetch(`${files.LH_FILES_URL}/dav/spaces/a$b/Study`, { method: "MKCOL", headers: { Authorization: `Basic ${Buffer.from("learner:token").toString("base64")}` } })).status, 201);
-		assert.equal((await call("/api/files", {})).status, 401);
-		assert.deepEqual(JSON.parse((await call("/api/files?status", { cookie })).body), { configured: true });
+	describe("each account's own OpenCloud", () => {
+		const headers = { "X-Forwarded-Proto": "https", Origin: "", "Sec-Fetch-Site": "same-origin" };
+		const MOUNT = { LH_FILES_MOUNT: "/srv/study", LH_FILES_MOUNT_USER: "learner", LH_FILES_MOUNT_ROOT: "Docs/Study" };
+		let cloud: string, tokens: Set<string>, openCloud: OpenCloudConnections;
+		const secure = (url: string, options: Parameters<typeof call>[1] = {}) => call(url, { ...options, headers: { ...headers, Origin: `https://127.0.0.1:${port}`, ...options.headers } });
+		const signInTo = async (name: string) => (await login(name, { headers: { ...headers, Origin: `https://127.0.0.1:${port}` } })).cookie!;
+		async function start(settings: Record<string, string> = {}, options: Parameters<typeof fakeOpenCloud>[0] = {}) {
+			tokens = new Set(["token"]);
+			cloud = `http://127.0.0.1:${await listen(fakeOpenCloud({ tokens, ...options }))}`;
+			const state = fs.mkdtempSync(path.join(tmpdir(), "lh-opencloud-"));
+			cleanups.push(() => fs.rmSync(state, { recursive: true, force: true }));
+			openCloud = new OpenCloudConnections(state, { LH_FILES_URL: cloud, ...settings }, () => {});
+			await boot({ trustedProxies: new Set(["127.0.0.1"]), openCloud });
+			for (const folder of ["Docs", "Docs/Study", "Docs/Study/BW", "Private"]) assert.equal((await fetch(`${cloud}/dav/spaces/a$b/${folder}`, { method: "MKCOL", headers: { Authorization: `Basic ${Buffer.from("learner:token").toString("base64")}` } })).status, 201);
+			return path.join(state, "opencloud.json");
+		}
+		const begin = async (cookie: string) => JSON.parse((await secure("/auth/opencloud/connect", { method: "POST", form: {}, cookie })).body).next as string;
+		/** What the browser does: our redirect, OpenCloud's sign-in, and back. */
+		const visit = async (next: string, cookie: string) => {
+			const there = (await secure(next, { cookie })).headers.location!;
+			return new URL((await fetch(there, { redirect: "manual" })).headers.get("location")!);
+		};
+		const connect = async (cookie: string) => { const back = await visit(await begin(cookie), cookie); return await secure(back.pathname + back.search, { cookie }); };
+		const status = async (cookie: string) => JSON.parse((await secure("/api/files?status", { cookie })).body);
+		const choose = (cookie: string, folder: string) => secure("/auth/opencloud/folder", { method: "POST", form: { path: folder }, cookie });
 
-		const upload = await call("/api/files/content?path=&name=a.bin", { method: "POST", cookie, headers: origin, body: Buffer.alloc(300_000, 7) });
-		assert.deepEqual([upload.status, JSON.parse(upload.body).path], [200, "a.bin"]);
-		assert.deepEqual(JSON.parse((await call("/api/files", { cookie })).body).entries.map((entry: { name: string; size: number }) => [entry.name, entry.size]), [["a.bin", 300_000]]);
-		const part = await call("/api/files/content?path=a.bin", { cookie, headers: { Range: "bytes=0-9" } });
-		assert.deepEqual([part.status, part.body.length, part.headers["x-content-type-options"]], [206, 10, "nosniff"]);
-		const foreign = { method: "POST", cookie, headers: { ...origin, Origin: "http://evil.example" }, body: Buffer.from(JSON.stringify({ action: "delete", path: "a.bin" })) };
-		assert.equal((await call("/api/files", foreign)).status, 403);
-		assert.equal((await call("/api/files", { ...foreign, headers: origin })).status, 200);
-		assert.equal(JSON.parse((await call("/api/files/trash", { cookie })).body).items.length, 1);
+		it("connects by signing in there, keeps the token to itself, and keeps accounts apart", async () => {
+			const file = await start(MOUNT);
+			const anna = await store.create("Anna", PASSWORD, { first: true }), ben = await store.create("Ben", PASSWORD);
+			await backend(anna); await backend(ben);
+			const a = await signInTo("Anna"), b = await signInTo("Ben");
+			assert.deepEqual(await status(a), { configured: false, openCloud: { user: null, folder: null } });
+			const connected = await connect(a);
+			assert.deepEqual([connected.status, connected.headers.location], [303, "/files"]);
+			assert.deepEqual(await status(a), { configured: false, openCloud: { user: "learner", folder: null } });
+			assert.equal(JSON.parse((await secure("/api/files", { cookie: a })).body).owner, "Anna", "nothing to show before a folder is chosen");
+			const names = async (url: string) => JSON.parse((await secure(url, { cookie: a })).body).entries.map((entry: { name: string }) => entry.name);
+			assert.deepEqual(await names("/api/files?whole=1"), ["Docs", "Private"]);
+			const stream = (cookie: string) => new Promise<http.IncomingMessage>((resolve, reject) => {
+				http.get({ host: "127.0.0.1", port, path: "/api/events", agent: false, headers: { ...headers, Cookie: cookie } }, (response) => { response.on("error", () => {}).resume(); resolve(response); }).on("error", reject);
+			});
+			const [annas, bens] = [await stream(a), await stream(b)], closed = new Promise((resolve) => annas.once("close", resolve));
+			calls.length = 0;
+			assert.equal((await choose(a, "Nowhere")).status, 400);
+			assert.equal((await choose(a, "../x")).status, 400);
+			assert.deepEqual(JSON.parse((await choose(a, "Docs/Study")).body).openCloud, { user: "learner", folder: "Docs/Study" });
+			assert.deepEqual(calls, ["start Anna"], "the agent's folder reaches the instance");
+			await closed;
+			assert.equal(bens.destroyed, false, "only the restarted account's pages are cut off");
+			assert.deepEqual([openCloud.mount(anna.id), openCloud.mount(ben.id)], ["/srv/study", undefined]);
+			assert.deepEqual(await names("/api/files"), ["BW"]);
 
-		// Everything else still goes to the account, without a trace of the token.
-		const seen = (await call("/api/chats", { cookie })).body;
-		assert.equal(JSON.parse(seen).owner, "Anna");
-		assert(!seen.includes("token"));
+			assert.deepEqual(await status(b), { configured: false, openCloud: { user: null, folder: null } });
+			assert.equal(JSON.parse((await secure("/api/files?path=BW", { cookie: b })).body).owner, "Ben");
+			const stored = JSON.parse(fs.readFileSync(file, "utf8")).connections[anna.id] as { token: string };
+			assert(tokens.has(stored.token));
+			assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+			for (const url of ["/api/chats", "/auth/account", "/api/files?status"]) assert(!(await secure(url, { cookie: a })).body.includes(stored.token), url);
+
+			assert.equal((await secure("/auth/opencloud/disconnect", { method: "POST", form: {}, cookie: a })).status, 200);
+			assert.deepEqual([...tokens], ["token"], "its token is gone at OpenCloud, too");
+			assert.equal(openCloud.mount(anna.id), undefined);
+		});
+
+		it("finishes a sign-in only in the browser, for the account and as often as it began", async () => {
+			await start();
+			const anna = await store.create("Anna", PASSWORD, { first: true }); await store.create("Ben", PASSWORD);
+			const a = await signInTo("Anna"), other = await signInTo("Anna"), b = await signInTo("Ben");
+			const next = await begin(a), back = await visit(next, a);
+			for (const cookie of [other, b]) {
+				assert.equal((await secure(next, { cookie })).status, 400);
+				assert.equal((await secure(back.pathname + back.search, { cookie })).status, 400);
+			}
+			assert.equal(openCloud.state(anna.id)!.user, null);
+			assert.equal((await secure(back.pathname + back.search, { cookie: a })).status, 303);
+			assert.equal((await secure(back.pathname + back.search, { cookie: a })).status, 400);
+			assert.equal((await secure(`/auth/opencloud/callback?${new URLSearchParams({ state: new URLSearchParams(next.split("?")[1]).get("state")!, error: "access_denied" })}`, { cookie: a })).status, 400);
+			const plain = await call("/auth/opencloud/connect", { method: "POST", form: {}, cookie: (await login("Anna")).cookie });
+			assert.match(JSON.parse(plain.body).error, /https address/);
+			assert.equal((await call("/auth/opencloud/connect", { method: "POST", form: {}, cookie: a, headers: { ...headers, Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site" } })).status, 403);
+		});
+
+		it("mounts only what the study folder and the mounted folder have in common", async () => {
+			await start(MOUNT);
+			const anna = await store.create("Anna", PASSWORD, { first: true });
+			const cookie = await signInTo("Anna");
+			await connect(cookie);
+			for (const [folder, mount, inside] of [["Docs/Study", "/srv/study", "/srv/study/BW"], ["Docs/Study/BW", "/srv/study/BW", null], ["Docs", "/srv/study", null], ["", "/srv/study", null], ["Private", undefined, null]] as const) {
+				await choose(cookie, folder);
+				assert.equal(openCloud.mount(anna.id), mount, folder);
+				if (inside) assert.equal(JSON.parse((await secure("/api/files?path=BW", { cookie })).body).mount, inside);
+			}
+			await choose(cookie, "");
+			assert.equal(JSON.parse((await secure("/api/files?path=Docs", { cookie })).body).mount, null);
+			assert.equal(JSON.parse((await secure("/api/files?path=Docs/Study/BW", { cookie })).body).mount, "/srv/study/BW");
+			await start({ ...MOUNT, LH_FILES_MOUNT_USER: "somebody-else" });
+			await store.create("Anna", PASSWORD, { first: true });
+			const stranger = await signInTo("Anna");
+			await connect(stranger); await choose(stranger, "Docs/Study");
+			assert.equal(openCloud.mount(store.list()[0]!.id), undefined, "another OpenCloud user's files");
+		});
+
+		it("manages files, and copies one for an agent that cannot reach it", async () => {
+			await start();
+			const anna = await store.create("Anna", PASSWORD, { first: true });
+			await backend(anna);
+			const cookie = await signInTo("Anna");
+			await connect(cookie); await choose(cookie, "Private");
+			const upload = await secure("/api/files/content?path=&name=a.bin", { method: "POST", cookie, body: Buffer.alloc(300_000, 7) });
+			assert.deepEqual([upload.status, JSON.parse(upload.body).path], [200, "a.bin"]);
+			const part = await secure("/api/files/content?path=a.bin", { cookie, headers: { Range: "bytes=0-9" } });
+			assert.deepEqual([part.status, part.body.length, part.headers["x-content-type-options"]], [206, 10, "nosniff"]);
+			const copy = JSON.parse((await secure("/api/files/attach?path=a.bin", { method: "POST", cookie })).body) as { owner: string; url: string; bytes: number; headers: Record<string, string> };
+			assert.deepEqual([copy.owner, copy.url, copy.bytes, copy.headers["x-learnharness-gateway"]], ["Anna", "/api/uploads?name=a.bin", 300_000, anna.secret]);
+			assert.equal((await secure("/api/files/attach?path=none.bin", { method: "POST", cookie })).status, 404);
+			const remove = { method: "POST", cookie, body: Buffer.from(JSON.stringify({ action: "delete", path: "a.bin" })) };
+			assert.equal((await secure("/api/files", { ...remove, headers: { Origin: "https://evil.example" } })).status, 403);
+			assert.equal((await secure("/api/files", remove)).status, 200);
+			assert.equal(JSON.parse((await secure("/api/files/trash", { cookie })).body).items.length, 1);
+			assert.equal((await call("/api/files", {})).status, 401);
+		});
+
+		it("renews a token before it expires and removes it with the account", async () => {
+			await start({}, { days: 30 });
+			await store.create("Anna", PASSWORD, { first: true });
+			const ben = await store.create("Ben", PASSWORD), cookie = await signInTo("Ben");
+			await connect(cookie);
+			const before = [...tokens];
+			await openCloud.renew(store.list());
+			assert.equal(tokens.size, 2);
+			assert.notDeepEqual([...tokens], before);
+			assert.equal((await choose(cookie, "Docs")).status, 200, "the new token works");
+			const removed = await secure("/auth/accounts/delete", { method: "POST", form: { account: ben.id, current: PASSWORD }, cookie: await signInTo("Anna") });
+			assert.equal(removed.status, 200);
+			assert.deepEqual([...tokens], ["token"]);
+		});
 	});
 
-	it("leaves study folder requests to the account when none is connected", async () => {
+	it("leaves study folder requests to the account on a server without OpenCloud", async () => {
 		const account = await store.create("Anna", PASSWORD, { first: true });
 		await backend(account);
-		assert.equal(JSON.parse((await call("/api/files?status", { cookie: (await login("Anna")).cookie })).body).owner, "Anna");
+		const cookie = (await login("Anna")).cookie;
+		assert.equal(JSON.parse((await call("/api/files?status", { cookie })).body).owner, "Anna");
+		assert.equal(JSON.parse((await call("/auth/account", { cookie })).body).openCloud, null);
 	});
 });
 

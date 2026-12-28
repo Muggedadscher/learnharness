@@ -12,6 +12,8 @@ final class Browser: NSObject {
 	private(set) var upload: StudyUpload?
 	@ObservationIgnored private var incoming: [URL] = []
 	@ObservationIgnored private var asking = false
+	/// Connecting OpenCloud: its sign-in page, once the server has sent us there.
+	@ObservationIgnored private var signIn: SignInVisit?
 	@ObservationIgnored private var downloads: [ObjectIdentifier: URL] = [:]
 	@ObservationIgnored private var preview: FilePreview?
 	@ObservationIgnored private(set) lazy var webView = makeWebView()
@@ -150,7 +152,11 @@ extension Browser: WKNavigationDelegate {
 	func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
 		if action.shouldPerformDownload { return .download }
 		guard action.targetFrame?.isMainFrame ?? true, let url = action.request.url else { return .allow }
-		if server.contains(url) || url.scheme == "about" { return .allow }
+		if server.contains(url) || url.scheme == "about" {
+			signIn = SignInVisit(startingAt: url, server: server)
+			return .allow
+		}
+		if signIn?.allows(url) == true { return .allow }
 		openOutside(url)
 		return .cancel
 	}

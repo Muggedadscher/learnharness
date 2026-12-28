@@ -1,9 +1,12 @@
+import { createHash } from "node:crypto";
 import http from "node:http";
 
 /** The part of OpenCloud 9.1's WebDAV the study folder uses, with its measured
  * answers (405 taken folder, 409 no parent, 412 taken target, uploads that
- * ignore If-None-Match). files.test.ts can run against a real one, too. */
-export function fakeOpenCloud() {
+ * ignore If-None-Match). files.test.ts can run against a real one, too. Its
+ * sign-in knows one user and approves at once; `tokens` are the app tokens. */
+export function fakeOpenCloud({ user = "learner", tokens = new Set(["token"]), days = 365 }: { user?: string; tokens?: Set<string>; days?: number } = {}) {
+	const codes = new Map<string, URLSearchParams>();
 	const SPACE = "a$b";
 	const files = new Map<string, Buffer | null>([["", null]]);
 	const trash = new Map<string, { original: string; tree: [string, Buffer | null][] }>();
@@ -16,7 +19,29 @@ export function fakeOpenCloud() {
 		const chunks: Buffer[] = [];
 		try { for await (const chunk of request) chunks.push(chunk as Buffer); } catch { return; }
 		const end = (status: number, body: string | Buffer = "", headers = {}) => { response.writeHead(status, headers); response.end(body); };
-		if (request.headers.authorization !== `Basic ${Buffer.from("learner:token").toString("base64")}`) return end(401);
+		const asked = new URL(request.url!, `http://${request.headers.host}`), json = (value: unknown) => end(200, JSON.stringify(value));
+		if (asked.pathname === "/.well-known/openid-configuration") return json({ authorization_endpoint: `${asked.origin}/authorize`, token_endpoint: `${asked.origin}/token` });
+		if (asked.pathname === "/authorize") {
+			const code = `code-${codes.size}`;
+			codes.set(code, asked.searchParams);
+			return end(302, "", { Location: `${asked.searchParams.get("redirect_uri")}?${new URLSearchParams({ code, state: asked.searchParams.get("state")! })}` });
+		}
+		if (asked.pathname === "/token") {
+			const form = new URLSearchParams(Buffer.concat(chunks).toString()), begun = codes.get(form.get("code") ?? "");
+			codes.delete(form.get("code") ?? "");
+			const proof = createHash("sha256").update(form.get("code_verifier") ?? "").digest("base64url");
+			return begun?.get("code_challenge") === proof && begun.get("redirect_uri") === form.get("redirect_uri") && begun.get("client_id") === form.get("client_id") ? json({ access_token: "access" }) : end(400);
+		}
+		const [scheme, credentials] = (request.headers.authorization ?? "").split(" ");
+		const [name, ...token] = scheme === "Basic" ? Buffer.from(credentials ?? "", "base64").toString().split(":") : [];
+		if (!(scheme === "Bearer" && credentials === "access") && !(name === user && tokens.has(token.join(":")))) return end(401);
+		if (asked.pathname === "/graph/v1.0/me") return json({ onPremisesSamAccountName: user });
+		if (asked.pathname === "/auth-app/tokens") {
+			if (request.method === "DELETE") return tokens.delete(asked.searchParams.get("token") ?? "") ? end(200) : end(500);
+			const created = `app-${asked.searchParams.get("label")}-${tokens.size}-${Date.now()}`;
+			tokens.add(created);
+			return json({ token: created, expiration_date: new Date(Date.now() + days * 86_400_000).toISOString() });
+		}
 		if (request.url === "/graph/v1.0/me/drives") return end(200, JSON.stringify({ value: [{ driveType: "virtual", id: "x" }, { driveType: "personal", id: SPACE }] }));
 		const url = decodeURIComponent(request.url!), destination = decodeURIComponent(new URL(String(request.headers.destination ?? "http://x")).pathname);
 		const home = `/dav/spaces/${SPACE}/`, bin = `/dav/spaces/trash-bin/${SPACE}/`;

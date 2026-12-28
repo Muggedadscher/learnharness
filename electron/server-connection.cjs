@@ -40,6 +40,13 @@ function isStudyFile(target, server) {
 	try { const url = new URL(target); return url.origin === server && url.pathname === "/api/files/content"; }
 	catch { return false; }
 }
+/** Connecting OpenCloud: the server redirects to OpenCloud's sign-in page. While
+ * the window shows it, it may move on there; every other address still leaves
+ * the app. No handler of this app answers that page (trustedSender). */
+function staysOnSignInPage(current, target, server) {
+	try { const { origin, protocol } = new URL(current); return origin !== server && protocol === "https:" && new URL(target).origin === origin; }
+	catch { return false; }
+}
 const STUDY_FILE_WINDOW = {
 	width: 1000, height: 800, titleBarStyle: "default",
 	webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, plugins: true, preload: undefined, additionalArguments: [] },
@@ -89,4 +96,4 @@ async function reachServer(url, { dialog, signal, askServer, parent, wait = wait
 	}
 }
 
-module.exports = { isStudyFile, STUDY_FILE_WINDOW, serverOrigin, readServer, saveServer, askForServer, reachServer };
+module.exports = { isStudyFile, staysOnSignInPage, STUDY_FILE_WINDOW, serverOrigin, readServer, saveServer, askForServer, reachServer };

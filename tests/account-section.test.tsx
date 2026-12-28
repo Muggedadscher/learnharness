@@ -12,7 +12,7 @@ const saved = new Map(names.map((name) => [name, Object.getOwnPropertyDescriptor
 const originalFetch = globalThis.fetch;
 const overview: AccountOverview = {
 	id: "a1", name: "Anna", admin: true, signedIn: [{ id: "a2", name: "Ben" }],
-	accounts: [{ id: "a2", name: "Ben", locked: false }], devices: [{ name: "iPhone", seenAt: 0, current: true }],
+	accounts: [{ id: "a2", name: "Ben", locked: false }], devices: [{ name: "iPhone", seenAt: 0, current: true }], openCloud: null,
 };
 let root: Root, sent: [string, Record<string, string>][], went: string[], answer: () => Response;
 const button = (name: string) => [...document.querySelectorAll("button")].find((entry) => (entry.getAttribute("aria-label") ?? entry.textContent) === name);

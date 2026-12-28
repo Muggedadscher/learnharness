@@ -26,6 +26,18 @@ it("turns Claude Code on for a new server account, once, and only with the owner
 	writeSettings({ ...stored, claudeCode: { enabled: false } });
 	prepareNewAccount();
 	assert.equal(readSettings()?.claudeCode?.enabled, false, "the account's own choice stays");
+	const template = fs.mkdtempSync(path.join(os.tmpdir(), "lh-new-account-"));
+	after(() => fs.rmSync(template, { recursive: true, force: true }));
+	fs.mkdirSync(path.join(template, "themes"));
+	fs.writeFileSync(path.join(template, "themes", "mine.json"), "{}");
+	fs.writeFileSync(path.join(template, "settings.json"), JSON.stringify({ version: 1, claudeCode: { enabled: true }, models: { strong: { model: { provider: "claude-code", id: "haiku" } } } }));
+	process.env.LH_NEW_ACCOUNT_DIR = template;
+	prepareNewAccount();
+	assert.equal(readSettings()?.claudeCode?.enabled, false, "the template is only for new accounts");
+	fs.rmSync(SETTINGS_FILE);
+	prepareNewAccount();
+	assert.equal(readSettings()?.models?.strong?.model?.id, "haiku");
+	assert(fs.existsSync(path.join(directory, "themes", "mine.json")));
 	fs.writeFileSync(SETTINGS_FILE, "{");
 	prepareNewAccount();
 	assert.equal(fs.readFileSync(SETTINGS_FILE, "utf8"), "{", "a damaged file is not replaced");

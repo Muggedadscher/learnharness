@@ -22,6 +22,18 @@ struct ServerAddressTests {
 		#expect(throws: ServerAddress.Problem.self) { try ServerAddress(input) }
 	}
 
+	@Test func visitsOnlyTheSignInPageItWasSentTo() throws {
+		let server = try ServerAddress("https://learn.example.org")
+		#expect(SignInVisit(startingAt: URL(string: "https://learn.example.org/files")!, server: server) == nil)
+		#expect(SignInVisit(startingAt: URL(string: "https://evil.example/auth/opencloud/start")!, server: server) == nil)
+		var visit = try #require(SignInVisit(startingAt: URL(string: "https://learn.example.org/auth/opencloud/start?state=a")!, server: server))
+		let answers = [
+			"http://cloud.example.org/", "https://cloud.example.org/signin/v1/identifier?a=1", "https://cloud.example.org/signin/v1/consent",
+			"https://evil.example/", "https://cloud.example.org:8443/",
+		].map { visit.allows(URL(string: $0)!) }
+		#expect(answers == [false, true, true, false, false])
+	}
+
 	@Test func knowsItsOwnPages() throws {
 		let server = try ServerAddress("https://learn.example.org")
 		#expect(server.contains(URL(string: "https://learn.example.org:443/files")))

@@ -4,6 +4,7 @@
  *  others, those too. Only behind the sign-in gateway (components/account.ts). */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { accountRequest, rememberLook, type AccountOverview } from "@/components/account";
+import { folderName, StudyFolderChooser } from "@/components/open-cloud";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SettingsGroup, SettingsRow, SettingsSection } from "./controls.tsx";
@@ -59,23 +60,33 @@ export function AccountSection({ leave = goTo }: { leave?: (path: string) => voi
 	async function change(path: string, values: Record<string, string> = {}) {
 		setBusy(true);
 		setError(null);
-		try { apply(await accountRequest(path, values)); setForm(null); }
-		catch (problem) { setError((problem as Error).message); }
+		try { apply(await accountRequest(path, values)); setForm(null); return true; }
+		catch (problem) { setError((problem as Error).message); return false; }
 		finally { setBusy(false); }
 	}
+	/** The sidebar and an open Files page learn of it by loading again. */
+	async function changeFiles(path: string, values?: Record<string, string>) { if (await change(path, values)) leave("/files"); }
 	const act = (label: string, onClick: () => void, name?: string) => <Button type="button" size="xs" variant="ghost" className="text-muted-foreground hover:text-foreground"
 		aria-label={name ? `${label}: ${name}` : undefined} disabled={busy} onClick={onClick}>{label}</Button>;
 	const toggle = (id: string) => () => { setError(null); setForm(form === id ? null : id); };
 	const inline = (id: string, props: Omit<Parameters<typeof InlineForm>[0], "busy" | "error" | "onCancel">): ReactNode => form === id && <InlineForm {...props} busy={busy} error={error} onCancel={() => { setError(null); setForm(null); }} />;
 
 	return <SettingsSection title="Account" testid="section-account">
-		{error && form === null && <p role="alert" className="rounded-sm border border-error/40 px-3 py-2 text-xs text-error">{error}</p>}
+		{error && (form === null || form === "folder") && <p role="alert" className="rounded-sm border border-error/40 px-3 py-2 text-xs text-error">{error}</p>}
 		{!account ? !error && <p className="text-xs text-muted-foreground/70">Loading account…</p> : <div>
 			<SettingsGroup label="On this device">
 				<SettingsRow label={account.name} hint={account.admin ? "Signed in, manages the other accounts" : "Signed in"}>{act("Sign out", () => void change("logout"))}</SettingsRow>
 				{account.signedIn.map((other) => <SettingsRow key={other.id} label={other.name}>{act("Switch", () => void change("switch", { account: other.id }), other.name)}</SettingsRow>)}
 				<Button type="button" size="xs" variant="outline" className="self-start" onClick={() => leave("/auth/login?add=1")}>Sign in to another account</Button>
 			</SettingsGroup>
+			{account.openCloud && <SettingsGroup label="OpenCloud" testid="account-opencloud">
+				{account.openCloud.user === null
+					? <SettingsRow label="Your study files" hint="Sign in once, then choose a folder">{act("Connect", () => void change("opencloud/connect"))}</SettingsRow>
+					: <SettingsRow label={folderName(account.openCloud.folder) ?? "No folder chosen yet"} hint={`Connected as ${account.openCloud.user}`}>
+						<span className="flex shrink-0 gap-1">{act("Change folder", () => setForm("folder"))}{act("Disconnect", () => void changeFiles("opencloud/disconnect"))}</span>
+					</SettingsRow>}
+				{form === "folder" && <StudyFolderChooser folder={account.openCloud.folder} onClose={() => setForm(null)} onPick={(path) => void changeFiles("opencloud/folder", { path })} />}
+			</SettingsGroup>}
 			{account.admin && <SettingsGroup label="Other accounts" testid="account-management">
 				{account.accounts.map((other) => <div key={other.id} className="flex flex-col gap-2">
 					<SettingsRow label={other.name} hint={other.locked ? "Locked" : undefined}>

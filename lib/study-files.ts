@@ -3,6 +3,11 @@
 export interface StudyEntry { name: string; folder: boolean; size: number; modified: string | null; /** The storage still checks a fresh upload. */ busy?: true }
 export interface StudyFolder { path: string; entries: StudyEntry[]; /** Where the agent reads this folder; null when it cannot. */ mount: string | null }
 export interface StudyTrashItem { key: string; name: string; /** Former folder, relative to the study folder. */ from: string; folder: boolean; size: number | null; deleted: string | null }
+/** An account's own OpenCloud, behind the sign-in gateway: null until it is
+ * connected, and until its study folder is chosen ("/": the whole space). */
+export interface OpenCloudState { user: string | null; folder: string | null }
+/** Whether there is a study folder; `openCloud` only where accounts connect their own. */
+export interface StudyStatus { configured: boolean; openCloud?: OpenCloudState }
 export type StudyChange =
 	| { action: "create-folder"; path: string; name: string }
 	| { action: "rename"; path: string; name: string }

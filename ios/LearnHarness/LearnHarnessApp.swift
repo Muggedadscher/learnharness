@@ -65,8 +65,10 @@ final class AppModel {
 		guard let browser else { return }
 		Task {
 			let cookies = await browser.webView.configuration.websiteDataStore.httpCookieStore.allCookies()
-			guard let cookie = cookies.first(where: { $0.name == Look.cookie && $0.domain == browser.server.origin.host() }),
-			      let look = Look(cookie.value), look != self.look else { return }
+			let cookie = cookies.first { $0.name == Look.cookie && $0.domain == browser.server.origin.host() }
+			// Without the cookie, the sign-in page has its standard colours, too.
+			let look = cookie.flatMap { Look($0.value) } ?? .standard
+			guard look != self.look else { return }
 			self.look = look
 			UserDefaults.standard.set(look.text, forKey: Self.lookKey)
 		}

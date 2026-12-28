@@ -226,6 +226,8 @@ describe("sensitive locations under home are off-limits", () => {
 		assert.equal(isSensitivePath(path.join(home, "Library", "Keychains", "login.keychain-db"), home), true);
 		assert.equal(isSensitivePath(path.join(home, "work", ".env"), home), true);
 		assert.equal(isSensitivePath(path.join(os.tmpdir(), "elsewhere", ".env.production"), home), true);
+		for (const system of ["/proc/self/environ", "/proc/1/environ", "/dev/fd/0"]) assert.equal(isSensitivePath(system, home), process.platform !== "win32", system);
+		assert.equal(isSensitivePath("/process/notes.md", home), false);
 		assert.equal(isSensitivePath(home, home), false);
 		assert.equal(isSensitivePath(path.join(home, ".claudette", "ok.md"), home), false);
 		assert.equal(isSensitivePath(path.join(home, "notes", "claude.md"), home), false);

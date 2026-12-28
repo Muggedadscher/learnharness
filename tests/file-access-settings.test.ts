@@ -147,3 +147,27 @@ describe("settings HTTP and safe repair", () => {
 		assert.equal(resolveSourcePath(path.join(b, "notes.md")), path.join(b, "notes.md"));
 	});
 });
+
+describe("folders fixed by a server operator", () => {
+	const saved = process.env.LH_SOURCE_ROOTS;
+	after(() => { if (saved === undefined) delete process.env.LH_SOURCE_ROOTS; else process.env.LH_SOURCE_ROOTS = saved; });
+	it("settings narrow them and never widen them", async () => {
+		process.env.LH_SOURCE_ROOTS = a;
+		assert.equal(resolveSourcePath(path.join(a, "notes.md")), path.join(a, "notes.md"));
+		assert.throws(() => resolveSourcePath(path.join(b, "notes.md")), /Access denied/);
+		assert.throws(() => resolveSourcePath(auth), /Access denied/);
+		await stored({ version: 1, agent: { fileAccess: { restricted: true, folders: [b] } } });
+		assert.deepEqual(fileAccessPolicy(), { restricted: true, folders: [] });
+		await stored({ version: 1, agent: { fileAccess: { restricted: true, folders: [root] } } });
+		assert.deepEqual(fileAccessPolicy(), { restricted: true, folders: [a] });
+		await stored({ version: 1, agent: { fileAccess: { restricted: true, folders: [path.join(a, "inner"), b] } } });
+		assert.deepEqual(fileAccessPolicy(), { restricted: true, folders: [path.join(a, "inner")] });
+		await stored({ version: 1, agent: { fileAccess: { restricted: false, folders: [b] } } });
+		assert.deepEqual(fileAccessPolicy(), { restricted: true, folders: [a] });
+		process.env.LH_FILES_MOUNT = b;
+		assert.deepEqual(fileAccessPolicy().folders, [a, b], "the study folder counts as open");
+		delete process.env.LH_FILES_MOUNT;
+		process.env.LH_SOURCE_ROOTS = "";
+		assert.deepEqual(fileAccessPolicy(), { restricted: true, folders: [] }, "empty opens nothing");
+	});
+});

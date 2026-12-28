@@ -13,8 +13,11 @@ StateDirectoryMode=0700
 UMask=0077
 Environment=NODE_ENV=production HOSTNAME=127.0.0.1 LH_COMMUNITY_PLUGINS=0
 Environment=HOME=/var/lib/learnharness/%i LH_DATA_DIR=/var/lib/learnharness/%i/data LH_AUTH_FILE=/var/lib/learnharness/%i/auth.json
+# What the agent may read: uploads, plus LH_FILES_MOUNT from files.env.
+Environment=LH_SOURCE_ROOTS=/var/lib/learnharness/%i/data/uploads
 Environment=PATH=/usr/local/bin:/usr/bin:/bin CHROME_PATH=/usr/bin/chromium
 EnvironmentFile=-/etc/learnharness/claude.env
+EnvironmentFile=-/etc/learnharness/files.env
 EnvironmentFile=/var/lib/learnharness-gateway/instances/%i.env
 WorkingDirectory=/opt/learnharness/current/server
 ExecStart=/opt/learnharness/current/node/bin/node /opt/learnharness/current/server/server.js

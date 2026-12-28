@@ -83,6 +83,10 @@ const SENSITIVE_HOME_PATHS = [
 	"AppData/Roaming/Mozilla",
 ];
 
+/** Kernel and runtime trees, not notes: /proc/self/environ holds every credential
+ *  this process was started with. */
+const SYSTEM_TREES = process.platform === "win32" ? [] : ["/proc", "/sys", "/dev", "/run/credentials"];
+
 /** Templates are deliberately included: their names do not guarantee safe contents. */
 const ENV_FILE = /^\.env(\..*)?$/i;
 const SUBSCRIPTION_FILES = ["chatgpt-credentials.json", "github-copilot-credentials.json", "xai-credentials.json"];
@@ -121,6 +125,7 @@ function isCredentialTemp(absolute: string, directory: string, authBasename: str
 export function isSensitivePath(absolute: string, home: string = os.homedir(), authFile: string = AUTH_FILE): boolean {
 	const file = comparisonPath(absolute);
 	return ENV_FILE.test(path.basename(file)) ||
+		SYSTEM_TREES.some((p) => isWithin(file, p)) ||
 		SENSITIVE_HOME_PATHS.some((p) => isWithin(file, path.join(home, p), true)) ||
 		credentialFiles(authFile).some((p) => isWithin(file, p)) ||
 		isCredentialTemp(file, path.dirname(authFile), path.basename(comparisonPath(authFile))) ||

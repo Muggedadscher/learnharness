@@ -4,6 +4,8 @@
  * server that other devices share. The choice is one origin in
  * connection.json in the device profile; it never moves learning data.
  * Changing it relaunches the app, so every boot has exactly one mode.
+ * A build for further Macs can name a server to begin with (`preset`); a choice
+ * made on the Mac, also the one for its own server, goes before it.
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -23,15 +25,22 @@ function serverOrigin(input) {
 	return url.origin;
 }
 
-/** Missing or unusable records mean the app's own server. */
-function readServer(profile) {
-	try { return serverOrigin(JSON.parse(fs.readFileSync(connectionFile(profile), "utf8")).server); }
-	catch { return null; }
+/** The server that this build names (electron-builder extraMetadata), if any. */
+function presetServer(metadata) {
+	return metadata.learnharnessServer ? serverOrigin(metadata.learnharnessServer) : null;
 }
 
-function saveServer(profile, origin) {
-	if (origin === null) { fs.rmSync(connectionFile(profile), { force: true }); return; }
-	const record = `${JSON.stringify({ version: 1, server: serverOrigin(origin) })}\n`;
+/** Missing or unusable records mean the preset, or else the app's own server. */
+function readServer(profile, preset = null) {
+	try {
+		const { server } = JSON.parse(fs.readFileSync(connectionFile(profile), "utf8"));
+		return server === null ? null : serverOrigin(server);
+	} catch { return preset; }
+}
+
+function saveServer(profile, origin, preset = null) {
+	if (origin === null && preset === null) { fs.rmSync(connectionFile(profile), { force: true }); return; }
+	const record = `${JSON.stringify({ version: 1, server: origin === null ? null : serverOrigin(origin) })}\n`;
 	replaceWithOwnedTemp(connectionFile(profile), (fd) => fs.writeSync(fd, record));
 }
 
@@ -53,7 +62,7 @@ const STUDY_FILE_WINDOW = {
 };
 
 /** The address form. Resolves true once a new address is saved. */
-function askForServer({ BrowserWindow, profile, parent }) {
+function askForServer({ BrowserWindow, profile, preset, parent }) {
 	return new Promise((resolve) => {
 		const win = new BrowserWindow({
 			width: 440, height: 220, resizable: false, minimizable: false, maximizable: false, fullscreenable: false,
@@ -62,7 +71,7 @@ function askForServer({ BrowserWindow, profile, parent }) {
 		});
 		let saved = false;
 		// Scoped to this window: the app page can never reach these channels.
-		win.webContents.ipc.handle("lh:connection:current", () => readServer(profile) ?? "");
+		win.webContents.ipc.handle("lh:connection:current", () => readServer(profile, preset) ?? "");
 		win.webContents.ipc.handle("lh:connection:save", (_event, input) => {
 			try { saveServer(profile, serverOrigin(input)); }
 			catch (error) { return error.message; }
@@ -96,4 +105,4 @@ async function reachServer(url, { dialog, signal, askServer, parent, wait = wait
 	}
 }
 
-module.exports = { isStudyFile, staysOnSignInPage, STUDY_FILE_WINDOW, serverOrigin, readServer, saveServer, askForServer, reachServer };
+module.exports = { isStudyFile, staysOnSignInPage, STUDY_FILE_WINDOW, serverOrigin, presetServer, readServer, saveServer, askForServer, reachServer };

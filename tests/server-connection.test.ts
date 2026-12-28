@@ -12,8 +12,9 @@ const connection = require("../electron/server-connection.cjs") as {
 	isStudyFile(target: string, server: string): boolean;
 	staysOnSignInPage(current: string, target: string, server: string): boolean;
 	serverOrigin(input: unknown): string;
-	readServer(profile: string): string | null;
-	saveServer(profile: string, origin: string | null): void;
+	presetServer(metadata: object): string | null;
+	readServer(profile: string, preset?: string | null): string | null;
+	saveServer(profile: string, origin: string | null, preset?: string | null): void;
 	reachServer(url: string, options: object): Promise<Outcome>;
 };
 
@@ -39,6 +40,21 @@ describe("shared server address", () => {
 			assert.equal(connection.readServer(profile), null);
 			connection.saveServer(profile, null);
 			assert.deepEqual(readdirSync(profile), []);
+		} finally { rmSync(profile, { recursive: true, force: true }); }
+	});
+
+	it("begins with the server a build names, until this Mac chooses", () => {
+		assert.equal(connection.presetServer({ version: "1.0.0" }), null);
+		assert.throws(() => connection.presetServer({ learnharnessServer: "https://host/path" }));
+		const preset = connection.presetServer({ learnharnessServer: "https://learn.example.com" });
+		const profile = mkdtempSync(join(tmpdir(), "lh-connection-"));
+		try {
+			assert.equal(connection.readServer(profile, preset), "https://learn.example.com");
+			connection.saveServer(profile, "http://10.0.0.2:3781", preset);
+			assert.equal(connection.readServer(profile, preset), "http://10.0.0.2:3781");
+			connection.saveServer(profile, null, preset);
+			assert.equal(connection.readServer(profile, preset), null, "the Mac's own server stays chosen");
+			assert.equal(connection.readServer(profile), null, "also for a build without a preset");
 		} finally { rmSync(profile, { recursive: true, force: true }); }
 	});
 });

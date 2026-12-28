@@ -36,7 +36,7 @@ const { desktopAPIHeaders } = require("./desktop-api.cjs");
 const { repointDesktopEntries } = require("./desktop-entry.cjs");
 const { registerUIPreferences } = require("./ui-preferences.cjs");
 const { openWebSubscriptionBrowser } = require("./web-subscription-browser.cjs");
-const { isStudyFile, staysOnSignInPage, STUDY_FILE_WINDOW, readServer, saveServer, askForServer, reachServer } = require("./server-connection.cjs");
+const { isStudyFile, staysOnSignInPage, STUDY_FILE_WINDOW, presetServer, readServer, saveServer, askForServer, reachServer } = require("./server-connection.cjs");
 const { randomBytes } = require("node:crypto");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
@@ -63,7 +63,8 @@ const DATA_DIR = () => path.join(app.getPath("userData"), "data");
 // A shared server chosen in the app menu, or null for this app's own server.
 // The development override always wins; the browser helper process has no
 // server at all. See server-connection.cjs.
-const remoteServer = process.env.LH_DEV_URL || process.argv.includes("--browser-service") ? null : readServer(app.getPath("userData"));
+const buildServer = presetServer(require("../package.json"));
+const remoteServer = process.env.LH_DEV_URL || process.argv.includes("--browser-service") ? null : readServer(app.getPath("userData"), buildServer);
 
 // Resolve the saved palette before window creation; renderer reports keep
 // it current after live saves. This helper needs no compiled server bundle.
@@ -688,7 +689,7 @@ function relaunch() {
 }
 
 async function changeServer(parent) {
-	const changed = await askForServer({ BrowserWindow, profile: app.getPath("userData"), parent });
+	const changed = await askForServer({ BrowserWindow, profile: app.getPath("userData"), preset: buildServer, parent });
 	if (changed) relaunch();
 	return changed;
 }
@@ -700,7 +701,7 @@ async function useLocalServer() {
 		buttons: ["Use Local Server", "Cancel"], defaultId: 1, cancelId: 1,
 	});
 	if (response !== 0) return;
-	saveServer(app.getPath("userData"), null);
+	saveServer(app.getPath("userData"), null, buildServer);
 	relaunch();
 }
 

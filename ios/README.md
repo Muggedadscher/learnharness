@@ -23,6 +23,17 @@ xcodebuild -project ios/LearnHarness.xcodeproj -scheme LearnHarness \
   -destination 'platform=iOS Simulator,name=iPhone 17' test
 ```
 
+For further devices, archive and upload to TestFlight. Every upload needs a new
+build number:
+
+```bash
+xcodebuild -project ios/LearnHarness.xcodeproj -scheme LearnHarness \
+  -destination 'generic/platform=iOS' -archivePath dist/LearnHarness.xcarchive \
+  -allowProvisioningUpdates CURRENT_PROJECT_VERSION=$(date -u +%Y%m%d.%H%M) archive
+```
+
+Then **Distribute App > TestFlight Internal Only** in the Xcode Organizer.
+
 The server address is asked for on first launch, unless `Local.xcconfig` names
 it (`LH_SERVER`). It can be changed later under Settings > Apps > LearnHarness.
 The app's own screens follow the theme last used on the iPhone (`Look.swift`).

@@ -86,6 +86,15 @@ npx electron-builder --mac dir --arm64 -c.mac.type=development -c.mac.notarize=f
 
 `dist/mac-arm64/LearnHarness.app` is meant for the Mac that built it. It has no update feed, so an official release never replaces it.
 
+For further Macs (Apple silicon), sign with a Developer ID Application certificate and let Apple notarize the app. `LH_NOTARY` is a keychain profile from `xcrun notarytool store-credentials`; the app then opens your server at first launch:
+
+```bash
+APPLE_KEYCHAIN_PROFILE=LH_NOTARY npx electron-builder --mac dir --arm64 \
+  -c.extraMetadata.learnharnessServer=https://learn.example.org
+xcrun stapler validate dist/mac-arm64/LearnHarness.app
+ditto -c -k --keepParent dist/mac-arm64/LearnHarness.app LearnHarness.zip
+```
+
 ## iPhone
 
 Any browser works. The small app in [`ios/`](../ios/README.md) adds file previews, sharing into the study folder and the microphone.

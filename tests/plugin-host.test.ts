@@ -588,3 +588,17 @@ test("document conversion preserves ordinary conversion errors and host disposal
 	await f.host.dispose(); assert.equal(captured.aborted, true);
 	pending.resolve(documentResult); await rejected;
 });
+
+test("LH_COMMUNITY_PLUGINS=0 keeps plugins from copied learning data from running", async t => {
+	const previous = process.env.LH_COMMUNITY_PLUGINS;
+	process.env.LH_COMMUNITY_PLUGINS = "0";
+	t.after(() => { if (previous === undefined) delete process.env.LH_COMMUNITY_PLUGINS; else process.env.LH_COMMUNITY_PLUGINS = previous; });
+	const f = fixture(t), marker = path.join(f.root, "ran");
+	f.plugin("example", {}, `require("node:fs").writeFileSync(${JSON.stringify(marker)}, ""); exports.activate = () => {};`);
+	fs.writeFileSync(path.join(f.root, "plugins-state.json"), JSON.stringify({ version: 1, enabled: { example: true }, communityEnabled: true }));
+	await f.host.initialize();
+	assert.equal(f.host.communityEnabled(), false);
+	await assert.rejects(f.host.setCommunityEnabled(true), status(409));
+	assert.equal(fs.existsSync(marker), false);
+	assert.equal(fs.existsSync(path.join(f.directory, "example", "dist", "manifest.json")), true, "its files stay");
+});

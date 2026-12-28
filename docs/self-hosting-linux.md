@@ -68,6 +68,16 @@ One folder of an OpenCloud user becomes **Files** in the sidebar and a second ch
 
 Back up all four. If the only administrator forgets the password, nobody can reset it in the browser; restore `accounts.json` from a backup.
 
+### Moving in from the desktop app
+
+Close the app and pack the content of its `data` folder (macOS: `~/Library/Application Support/LearnHarness/data`):
+
+```bash
+COPYFILE_DISABLE=1 tar -czf learnharness-data.tar.gz -C "$HOME/Library/Application Support/LearnHarness/data" .
+```
+
+On the server, `learnharness-import ACCOUNT_ID learnharness-data.tar.gz`. The app's folder is only read, and the account's earlier data stays beside the new data. Sessions, graph and settings move; provider keys do not. File paths in old sessions keep working where the study folder is mounted at the same path. The two copies do not follow each other: use one of them from then on.
+
 ## Build a release
 
 On Linux x64 with Node 26: `npm ci && npm run plugins:setup && npm run build && node scripts/build-server.mjs && scripts/package-linux.sh OUTPUT_DIR`.

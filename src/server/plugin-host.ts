@@ -139,6 +139,12 @@ interface Package {
 	retiring?: Promise<void>;
 }
 interface CatalogInstall { repository: string; revision: string; tree: string }
+/** A community plugin is code that runs on the server. An operator who shares
+ * one server between devices closes this door with LH_COMMUNITY_PLUGINS=0,
+ * also for plugins that came with copied learning data. */
+export const communityPluginsAllowed = () => process.env.LH_COMMUNITY_PLUGINS !== "0";
+export const COMMUNITY_CLOSED_MESSAGE = "Community plugins are turned off on this server.";
+
 interface State { version: 1; enabled: Record<string, boolean>; communityEnabled: boolean; catalog: Record<string, CatalogInstall>; automaticUpdates: Record<string, string> }
 const AUTOMATIC_PERIOD = 24 * 60 * 60 * 1000;
 const automaticUpdateClock = {
@@ -196,7 +202,7 @@ function parseState(source: Buffer | undefined): State {
 			automaticUpdates[item.id] = item.repository;
 		}
 	}
-	return { version: 1, enabled, communityEnabled: value.communityEnabled === true, catalog, automaticUpdates };
+	return { version: 1, enabled, communityEnabled: value.communityEnabled === true && communityPluginsAllowed(), catalog, automaticUpdates };
 }
 function writeState(filename: string, state: State | Buffer): void {
 	let serialized: string | Buffer;
@@ -1552,6 +1558,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 		},
 		async setCommunityEnabled(enabled: boolean, options?: { background: boolean }): Promise<void> {
 			if (!enabled) return disableCommunity(options?.background);
+			if (!communityPluginsAllowed()) throw new PluginHostError(409, COMMUNITY_CLOSED_MESSAGE);
 			const offEpoch = communityOffEpoch;
 			let resume: Promise<void> | undefined;
 			await enqueue(async () => {

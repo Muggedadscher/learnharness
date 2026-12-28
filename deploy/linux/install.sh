@@ -30,6 +30,7 @@ install -m 0644 "$target"/deploy/learnharness*.{service,timer} /etc/systemd/syst
 install -m 0644 "$target/deploy/50-learnharness.rules" /etc/polkit-1/rules.d/
 install -m 0755 "$target/deploy/set-claude-token.sh" /usr/local/sbin/learnharness-claude-token
 install -m 0755 "$target/deploy/update-from-source.sh" /usr/local/sbin/learnharness-update
+install -m 0755 "$target/deploy/import-data.sh" /usr/local/sbin/learnharness-import
 
 previous=$(readlink "$root/current" || true)
 ln -sfn "releases/$version" "$root/current.new"

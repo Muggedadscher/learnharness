@@ -1,6 +1,6 @@
 import { COMMUNITY_FEED_LIMIT, COMMUNITY_FEED_URL, COMMUNITY_README_IMAGE_LIMIT, COMMUNITY_README_LIMIT, COMMUNITY_README_MARKDOWN_LIMIT, COMMUNITY_ZIP_LIMIT, communityReadmeAsset, communityRepositoryFile, communityReleaseAsset, compareCommunityVersions, compatibleCommunityRelease, isCommunityReadmeImagePath, parseCommunityFeed, parseCommunityReadme, REPOSITORY_PATTERN, SHA256_PATTERN, type CommunityListing, type CommunityOffer, type CommunityRelease } from "../core/community-catalog.ts";
 import { PLUGIN_API_VERSION, PLUGIN_ID_PATTERN } from "../core/plugins.ts";
-import { PluginHostError } from "./plugin-host.ts";
+import { COMMUNITY_CLOSED_MESSAGE, communityPluginsAllowed, PluginHostError } from "./plugin-host.ts";
 import { CommunityPackageChecksumError, verifyCommunityPluginPackage } from "./community-plugin-package.ts";
 import { communityReadmeImageMime } from "./community-readme-image.ts";
 import { communityReadmeReferences } from "./community-readme-references.ts";
@@ -42,10 +42,8 @@ async function boundedBytes(fetcher: typeof fetch, url: string, limit: number, s
 	throw new Error("Too many release redirects");
 }
 
-/** A community plugin is code that runs on the server. An operator who shares
- * one server between devices closes this door with LH_COMMUNITY_PLUGINS=0. */
 function refuseWhenClosed() {
-	if (process.env.LH_COMMUNITY_PLUGINS === "0") throw new PluginHostError(403, "Community plugins are turned off on this server.");
+	if (!communityPluginsAllowed()) throw new PluginHostError(403, COMMUNITY_CLOSED_MESSAGE);
 }
 
 export function createCommunityPluginCatalog(deps: { fetch?: typeof fetch; getHost(): Promise<Host>; appVersion: string; coreIds: readonly string[] }) {

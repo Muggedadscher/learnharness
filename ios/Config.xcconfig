@@ -1,0 +1,13 @@
+// Your team and bundle identifier belong in Local.xcconfig, which git ignores:
+//   DEVELOPMENT_TEAM = ABCDE12345
+//   LH_BUNDLE_IDENTIFIER = org.example.learnharness
+LH_BUNDLE_IDENTIFIER = com.example.learnharness
+#include? "Local.xcconfig"
+
+PRODUCT_BUNDLE_IDENTIFIER = $(LH_BUNDLE_IDENTIFIER)
+CODE_SIGN_STYLE = Automatic
+MARKETING_VERSION = 1.0
+CURRENT_PROJECT_VERSION = 1
+IPHONEOS_DEPLOYMENT_TARGET = 18.0
+TARGETED_DEVICE_FAMILY = 1,2
+SWIFT_VERSION = 6.0

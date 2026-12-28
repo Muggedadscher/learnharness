@@ -29,3 +29,7 @@ xai-credentials.json*
 
 # dev-fresh launcher scratch (fresh-user sim): disposable per launch
 .fresh-data/
+
+# iPhone app: personal signing and Xcode state
+/ios/Local.xcconfig
+xcuserdata/

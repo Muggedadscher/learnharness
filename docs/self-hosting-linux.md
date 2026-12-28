@@ -58,6 +58,10 @@ One folder of an OpenCloud user becomes **Files** in the sidebar and a second ch
 - Afterwards: `systemctl restart learnharness-gateway`. It restarts the accounts' instances itself when their settings changed.
 - The code is in [`src/server/files.ts`](../src/server/files.ts), measured against OpenCloud 9.1.
 
+## iPhone
+
+Any browser works. The small app in [`ios/`](../ios/README.md) adds file previews, sharing into the study folder and the microphone.
+
 ## Data
 
 | Path | Content |

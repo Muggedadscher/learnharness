@@ -1,0 +1,159 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		A3E66519FF80ABE3DDBC91A2 /* icon.icon in Resources */ = {isa = PBXBuildFile; fileRef = BAEC6461B0D69DDE1B861AEF; };
+		431387EB7262E1CFC79B125E = {isa = PBXContainerItemProxy; containerPortal = 46F86FAA6BBF9AC94A7E4595; proxyType = 1; remoteGlobalIDString = D2A57DC1D883FD21FB995169; remoteInfo = LearnHarness; };
+		2254342BECCEAFBD04538E0A = {isa = PBXTargetDependency; target = D2A57DC1D883FD21FB995169; targetProxy = 431387EB7262E1CFC79B125E; };
+		7F6D01D6546BCD07518D8398 /* LearnHarness.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LearnHarness.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		09AA28E517AB2DCAB26D8A4E /* LearnHarnessTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LearnHarnessTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		BAEC6461B0D69DDE1B861AEF /* icon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = icon.icon; path = ../build/icon.icon; sourceTree = SOURCE_ROOT; };
+		06CF9B5775BCF621072FED01 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
+		707A1B8AA6F495C9BF6658C2 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		00F552E953E05BE097574059 /* LearnHarness */ = {isa = PBXFileSystemSynchronizedRootGroup; path = LearnHarness; sourceTree = "<group>"; };
+		ECF065C8892CC8867360EFB5 /* LearnHarnessTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = LearnHarnessTests; sourceTree = "<group>"; };
+		86024CAD1E83101D97359D73 /* Products */ = {isa = PBXGroup; children = (7F6D01D6546BCD07518D8398, 09AA28E517AB2DCAB26D8A4E, ); name = Products; sourceTree = "<group>"; };
+		FAD58DE7366495DB4650CFEF = {isa = PBXGroup; children = (00F552E953E05BE097574059, ECF065C8892CC8867360EFB5, BAEC6461B0D69DDE1B861AEF, 707A1B8AA6F495C9BF6658C2, 06CF9B5775BCF621072FED01, 86024CAD1E83101D97359D73, ); sourceTree = "<group>"; };
+		DA10D9DD089DF2AFEBC5ED5A /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		0248D6DB510EB0F7E9C05175 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		82A968CB662751220D4DFE2D /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A3E66519FF80ABE3DDBC91A2, ); runOnlyForDeploymentPostprocessing = 0; };
+		8F11E0AE1293B031D2165BF2 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		DF4C4AD544E90164AB8FCC3D /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		887D9852F7F2A508189160F7 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		D2A57DC1D883FD21FB995169 /* LearnHarness */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F49B6AFAA2D7E18545020326;
+			buildPhases = (DA10D9DD089DF2AFEBC5ED5A, 0248D6DB510EB0F7E9C05175, 82A968CB662751220D4DFE2D, );
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (00F552E953E05BE097574059, );
+			name = LearnHarness;
+			productName = LearnHarness;
+			productReference = 7F6D01D6546BCD07518D8398;
+			productType = "com.apple.product-type.application";
+		};
+		098F6BCD4621D373CADE4E83 /* LearnHarnessTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 173666A947BF61577F3F812F;
+			buildPhases = (8F11E0AE1293B031D2165BF2, DF4C4AD544E90164AB8FCC3D, 887D9852F7F2A508189160F7, );
+			buildRules = ();
+			dependencies = (2254342BECCEAFBD04538E0A, );
+			fileSystemSynchronizedGroups = (ECF065C8892CC8867360EFB5, );
+			name = LearnHarnessTests;
+			productName = LearnHarnessTests;
+			productReference = 09AA28E517AB2DCAB26D8A4E;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {BuildIndependentTargetsInParallel = 1; TargetAttributes = {098F6BCD4621D373CADE4E83 = {TestTargetID = D2A57DC1D883FD21FB995169; }; }; };
+			buildConfigurationList = 6E62AB34086239FFEB2D0044;
+			developmentRegion = de;
+			hasScannedForEncodings = 0;
+			knownRegions = (de, Base, );
+			mainGroup = FAD58DE7366495DB4650CFEF;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 86024CAD1E83101D97359D73;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (D2A57DC1D883FD21FB995169, 098F6BCD4621D373CADE4E83, );
+		};
+		59233E4D684FB5A1A72525B8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 06CF9B5775BCF621072FED01 /* Config.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SDKROOT = iphoneos;
+			};
+			name = Debug;
+		};
+		8D5ED1041709BB7FC1DE2B10 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 06CF9B5775BCF621072FED01 /* Config.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				VALIDATE_PRODUCT = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SDKROOT = iphoneos;
+			};
+			name = Release;
+		};
+		72FB3ED29B4639D83EC5DB14 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = icon;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", );
+				PRODUCT_NAME = LearnHarness;
+			};
+			name = Debug;
+		};
+		191734982F22ABEBB64A1AE0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = icon;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", );
+				PRODUCT_NAME = LearnHarness;
+			};
+			name = Release;
+		};
+		5AB3A6BF84C2901E813939E6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(LH_BUNDLE_IDENTIFIER).tests";
+				PRODUCT_NAME = LearnHarnessTests;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/LearnHarness.app/LearnHarness";
+			};
+			name = Debug;
+		};
+		54ECD3B736C66C8688F6C25B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(LH_BUNDLE_IDENTIFIER).tests";
+				PRODUCT_NAME = LearnHarnessTests;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/LearnHarness.app/LearnHarness";
+			};
+			name = Release;
+		};
+		6E62AB34086239FFEB2D0044 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (59233E4D684FB5A1A72525B8, 8D5ED1041709BB7FC1DE2B10, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F49B6AFAA2D7E18545020326 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (72FB3ED29B4639D83EC5DB14, 191734982F22ABEBB64A1AE0, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		173666A947BF61577F3F812F = {
+			isa = XCConfigurationList;
+			buildConfigurations = (5AB3A6BF84C2901E813939E6, 54ECD3B736C66C8688F6C25B, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595;
+}

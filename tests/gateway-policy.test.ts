@@ -1,5 +1,6 @@
 /** What one account's LearnHarness accepts once it stands behind the sign-in gateway. */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { NextRequest } from "next/server";
 import { proxy } from "../proxy.ts";
@@ -33,4 +34,10 @@ it("covers pages, which are rendered with the transcript, and encoded API spelli
 	} finally {
 		if (saved === undefined) delete process.env.LH_GATEWAY_SECRET; else process.env.LH_GATEWAY_SECRET = saved;
 	}
+});
+
+it("every account's instance runs as its own Linux user", () => {
+	const unit = readFileSync(new URL("../deploy/linux/learnharness@.service", import.meta.url), "utf8");
+	assert.match(unit, /^DynamicUser=yes$/m);
+	assert.match(unit, /^User=lh-%i$/m, "the default name is shared by all instances");
 });

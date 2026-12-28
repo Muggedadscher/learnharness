@@ -8,6 +8,10 @@ StartLimitIntervalSec=0
 
 [Service]
 DynamicUser=yes
+# Without a name, systemd derives one user from the part before the "@", the
+# same for every account: they could then read each other's files and secrets.
+User=lh-%i
+ProtectProc=invisible
 StateDirectory=learnharness/%i
 StateDirectoryMode=0700
 UMask=0077
@@ -24,6 +28,8 @@ ExecStart=/opt/learnharness/current/node/bin/node /opt/learnharness/current/serv
 Restart=always
 RestartSec=3
 TimeoutStopSec=30
+# Node ends by the signal it was asked to stop with.
+SuccessExitStatus=143
 
 ProtectHome=yes
 CapabilityBoundingSet=

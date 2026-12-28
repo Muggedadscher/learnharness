@@ -24,5 +24,8 @@ export function externalCliEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.Pro
 	// (same rule as the browser-service helper's spawn env).
 	delete result.LH_DESKTOP_API_SECRET;
 	delete result.LH_DESKTOP_SERVER;
+	// Server credentials no provider CLI needs (docs/self-hosting-linux.md).
+	delete result.LH_GATEWAY_SECRET;
+	delete result.LH_FILES_TOKEN;
 	return result;
 }

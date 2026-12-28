@@ -3,25 +3,25 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>de</string>
+	<string>en</string>
 	<key>CFBundleDisplayName</key>
 	<string>LearnHarness</string>
 	<key>CFBundleLocalizations</key>
 	<array>
-		<string>de</string>
+		<string>en</string>
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>LearnHarness verbindet sich mit deinem eigenen Server im Heimnetz.</string>
+	<string>LearnHarness connects to your own server on your home network.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Für das Diktieren deiner Antworten.</string>
+	<string>For dictating your answers.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Um Fotos an eine Lektion anzuhängen oder in den Studienordner zu laden.</string>
+	<string>To attach photos to a lesson or add them to the study folder.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>Um Bilder aus einer Lektion in deinen Fotos zu speichern.</string>
+	<string>To save images from a lesson to your photos.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
@@ -80,7 +80,7 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>Datei</string>
+			<string>File</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>

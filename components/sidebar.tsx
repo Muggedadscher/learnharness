@@ -1143,7 +1143,7 @@ function SessionsSidebar() {
 								Settings
 							</button>
 						</Hint>
-						<AccountEntry />
+						<AccountEntry onOpen={() => { leave(); openSettings("account"); }} />
 					</div>
 				</div>
 

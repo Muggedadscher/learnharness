@@ -14,21 +14,21 @@ struct ServerAddress: Equatable, Sendable {
 	/// "192.168.1.20:3000" is taken as http, "learn.example.org" as https.
 	init(_ input: String) throws {
 		let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-		guard !text.isEmpty else { throw Problem("Gib die Adresse deines Servers ein.") }
+		guard !text.isEmpty else { throw Problem("Enter your server's address.") }
 		let hasScheme = text.range(of: "^[a-z][a-z0-9+.-]*://", options: [.regularExpression, .caseInsensitive]) != nil
 		let hasPort = text.range(of: ":[0-9]+/?$", options: .regularExpression) != nil
 		guard let parts = URLComponents(string: hasScheme ? text : "\(hasPort ? "http" : "https")://\(text)"),
 		      let scheme = parts.scheme?.lowercased(), let host = parts.host?.lowercased(), !host.isEmpty
-		else { throw Problem("Das ist keine gültige Adresse.") }
-		guard scheme == "http" || scheme == "https" else { throw Problem("Die Adresse muss mit https:// oder http:// beginnen.") }
+		else { throw Problem("That is not a valid address.") }
+		guard scheme == "http" || scheme == "https" else { throw Problem("The address must start with https:// or http://.") }
 		guard parts.user == nil, parts.password == nil, ["", "/"].contains(parts.path), parts.query == nil, parts.fragment == nil
-		else { throw Problem("Gib nur die Adresse des Servers ein, ohne Pfad und ohne Zugangsdaten.") }
-		guard scheme == "https" || Self.isPrivate(host) else { throw Problem("Außerhalb deines eigenen Netzes geht nur https://.") }
+		else { throw Problem("Enter only the server address, without a path or sign-in details.") }
+		guard scheme == "https" || Self.isPrivate(host) else { throw Problem("Outside a private network, only https:// works.") }
 		var origin = URLComponents()
 		origin.scheme = scheme
 		origin.host = host
 		if let port = parts.port, port != Self.defaultPort(scheme) { origin.port = port }
-		guard let url = origin.url else { throw Problem("Das ist keine gültige Adresse.") }
+		guard let url = origin.url else { throw Problem("That is not a valid address.") }
 		self.origin = url
 	}
 

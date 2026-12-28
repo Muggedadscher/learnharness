@@ -89,13 +89,13 @@ const tokenHash = (token: string) => createHash("sha256").update(token).digest("
 
 function checkName(name: string): string {
 	const clean = name.normalize("NFKC").trim();
-	if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,31}$/u.test(clean)) throw new AccountError("Der Name darf 1 bis 32 Zeichen haben: Buchstaben, Ziffern, Leerzeichen, Punkt, Binde- und Unterstrich.");
+	if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,31}$/u.test(clean)) throw new AccountError("A name has 1 to 32 characters: letters, digits, spaces, dots, hyphens and underscores.");
 	return clean;
 }
 
 function checkPassword(password: string): void {
-	if (password.length < MIN_PASSWORD) throw new AccountError(`Das Passwort braucht mindestens ${MIN_PASSWORD} Zeichen.`);
-	if (password.length > MAX_PASSWORD) throw new AccountError("Das Passwort ist zu lang.");
+	if (password.length < MIN_PASSWORD) throw new AccountError(`The password needs at least ${MIN_PASSWORD} characters.`);
+	if (password.length > MAX_PASSWORD) throw new AccountError("The password is too long.");
 }
 
 export class Store {
@@ -128,14 +128,14 @@ export class Store {
 
 	private require(id: string): Account {
 		const account = this.get(id);
-		if (!account) throw new AccountError("Dieses Konto gibt es nicht mehr.");
+		if (!account) throw new AccountError("This account no longer exists.");
 		return account;
 	}
 	private checkFree(name: string) {
-		if (this.accounts.some((account) => nameKey(account.name) === nameKey(name))) throw new AccountError("Diesen Namen gibt es schon.");
+		if (this.accounts.some((account) => nameKey(account.name) === nameKey(name))) throw new AccountError("This name is already taken.");
 	}
 	private checkAdminLeft(without: string) {
-		if (!this.accounts.some((account) => account.id !== without && account.admin && !account.locked)) throw new AccountError("Mindestens ein offenes Verwalter-Konto muss bleiben.");
+		if (!this.accounts.some((account) => account.id !== without && account.admin && !account.locked)) throw new AccountError("At least one open account that manages the others must remain.");
 	}
 
 	/** The first account always manages the others. */
@@ -144,12 +144,12 @@ export class Store {
 		checkPassword(password);
 		const passwordHash = await hashPassword(password);
 		// Checked after the slow hash: two requests at once must not both pass.
-		if (first && this.accounts.length > 0) throw new AccountError("Es gibt schon ein Konto.");
+		if (first && this.accounts.length > 0) throw new AccountError("There is already an account.");
 		this.checkFree(name);
 		const used = new Set(this.accounts.map((account) => account.port));
 		let port = FIRST_PORT;
 		while (used.has(port)) port++;
-		if (port > LAST_PORT) throw new AccountError("Es sind keine weiteren Konten möglich.");
+		if (port > LAST_PORT) throw new AccountError("No more accounts are possible.");
 		const account: Account = {
 			id: `a${randomBytes(5).toString("hex")}`, name, passwordHash, admin: first, locked: false, port,
 			secret: randomBytes(32).toString("hex"), createdAt: new Date().toISOString(),

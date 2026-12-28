@@ -18,13 +18,13 @@ struct ConnectView: View {
 						.submitLabel(.go)
 						.onSubmit(connect)
 				} header: {
-					Text("Adresse deines Servers")
+					Text("Server address")
 				} footer: {
 					if let problem { Text(problem).foregroundStyle(.red) }
 				}
 				Button(action: connect) {
 					HStack {
-						Text("Verbinden")
+						Text("Connect")
 						if checking { Spacer(); ProgressView() }
 					}
 				}
@@ -63,10 +63,10 @@ extension ServerAddress {
 		catch { throw Problem(connectionHelp(error)) }
 		guard (response as? HTTPURLResponse)?.statusCode == 200, contains(response.url),
 		      (try? JSONDecoder().decode([String: Bool].self, from: data))?["ok"] == true
-		else { throw Problem("Unter dieser Adresse antwortet kein LearnHarness-Server.") }
+		else { throw Problem("No LearnHarness server answers at this address.") }
 	}
 }
 
 func connectionHelp(_ error: Error) -> String {
-	"\(error.localizedDescription)\n\nPrüfe, ob dein iPhone mit dem richtigen Netz oder VPN verbunden ist und ob LearnHarness in den Einstellungen unter „Lokales Netzwerk“ erlaubt ist."
+	"\(error.localizedDescription)\n\nCheck that this iPhone is on the right network or VPN, and that Settings > Apps > LearnHarness allows Local Network."
 }

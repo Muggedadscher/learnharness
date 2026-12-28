@@ -23,7 +23,7 @@ final class StudyUpload: NSObject {
 		let task = Task { try await send(cookies) }
 		running = task
 		do { try await task.value }
-		catch let error as URLError where error.code == .cancelled { throw ServerAddress.Problem("Abgebrochen.") }
+		catch let error as URLError where error.code == .cancelled { throw ServerAddress.Problem("Cancelled.") }
 	}
 
 	private func send(_ cookies: [HTTPCookie]) async throws {
@@ -41,8 +41,8 @@ final class StudyUpload: NSObject {
 		let (data, response) = try await session.upload(for: request, fromFile: file, delegate: self)
 		let status = (response as? HTTPURLResponse)?.statusCode ?? 0
 		guard status != 200 else { return }
-		if status == 401 { throw ServerAddress.Problem("Melde dich in LearnHarness an und versuche es dann erneut.") }
-		throw ServerAddress.Problem((try? JSONDecoder().decode([String: String].self, from: data))?["error"] ?? "Der Server antwortet mit Fehler \(status).")
+		if status == 401 { throw ServerAddress.Problem("Sign in to LearnHarness, then try again.") }
+		throw ServerAddress.Problem((try? JSONDecoder().decode([String: String].self, from: data))?["error"] ?? "The server answered with error \(status).")
 	}
 }
 

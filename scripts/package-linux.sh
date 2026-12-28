@@ -19,6 +19,8 @@ mkdir "$stage/$name/gateway"
 npx esbuild gateway/main.ts --bundle --platform=node --target=node26 --format=esm --legal-comments=inline \
 	--banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' --outfile="$stage/$name/gateway/main.js" --log-level=warning
 echo '{"type":"module"}' >"$stage/$name/gateway/package.json"
+cp -a gateway/fonts "$stage/$name/gateway/fonts"
+cp public/fonts/cmunbx.ttf public/fonts/OFL.txt "$stage/$name/gateway/fonts/"
 cp -a deploy/linux "$stage/$name/deploy"
 cp "$(node -p process.execPath)" "$stage/$name/node/bin/node"
 cp LICENSE "$stage/$name/"

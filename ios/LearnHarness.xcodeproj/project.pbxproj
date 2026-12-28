@@ -50,9 +50,9 @@
 			isa = PBXProject;
 			attributes = {BuildIndependentTargetsInParallel = 1; TargetAttributes = {098F6BCD4621D373CADE4E83 = {TestTargetID = D2A57DC1D883FD21FB995169; }; }; };
 			buildConfigurationList = 6E62AB34086239FFEB2D0044;
-			developmentRegion = de;
+			developmentRegion = en;
 			hasScannedForEncodings = 0;
-			knownRegions = (de, Base, );
+			knownRegions = (en, Base, );
 			mainGroup = FAD58DE7366495DB4650CFEF;
 			minimizedProjectReferenceProxies = 1;
 			preferredProjectObjectVersion = 77;

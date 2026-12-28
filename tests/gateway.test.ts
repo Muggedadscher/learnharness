@@ -181,7 +181,7 @@ describe("sign-in gateway", () => {
 		assert.notEqual(both, first);
 		assert.equal((await call("/auth/me", { cookie: first })).status, 401, "the old cookie ends");
 		assert.equal(JSON.parse((await call("/auth/me", { cookie: both })).body).id, ben.id);
-		assert.equal((await post("/auth/switch", both, { account: anna.id })).status, 303);
+		assert.deepEqual(JSON.parse((await post("/auth/switch", both, { account: anna.id })).body), { next: "/" });
 		assert.equal(JSON.parse((await call("/auth/me", { cookie: both })).body).id, anna.id);
 		assert.equal((await post("/auth/switch", both, { account: eve.id })).status, 400);
 	});
@@ -221,7 +221,9 @@ describe("sign-in gateway", () => {
 		for (const [url, form] of [["/auth/accounts", { name: "Eve", password: PASSWORD }], ["/auth/accounts/lock", { account: anna.id }], ["/auth/accounts/delete", { account: anna.id, current: PASSWORD }], ["/auth/accounts/reset", { account: anna.id, current: PASSWORD, password: PASSWORD }]] as const) {
 			assert.equal((await post(url, user, form)).status, 403, url);
 		}
-		assert(!(await call("/auth/", { cookie: user })).body.includes("Konten verwalten"));
+		const overview = async (cookie: string | undefined) => JSON.parse((await call("/auth/account", { cookie })).body);
+		assert.deepEqual([(await overview(user)).admin, (await overview(user)).accounts], [false, []], "others stay unseen");
+		assert.deepEqual((await overview(admin)).accounts, [{ id: ben.id, name: "Ben", locked: false }]);
 		assert.equal((await post("/auth/accounts", admin, { name: " ANNA ", password: PASSWORD })).status, 400, "names are unique");
 		assert.equal((await post("/auth/accounts/lock", admin, { account: anna.id })).status, 400, "never lock yourself out");
 		assert.equal((await post("/auth/accounts/delete", admin, { account: ben.id, current: "falsches-passwort" })).status, 400);
@@ -247,12 +249,30 @@ describe("sign-in gateway", () => {
 		assert.equal(safeNext("/chat/chat_1?x=1"), "/chat/chat_1?x=1");
 	});
 
+	it("takes only colours from the look cookie, and brings its own fonts", async () => {
+		await store.create("Anna", PASSWORD, { first: true });
+		const light = "light.ffffff.111111.f5f5f5.777777.dddddd.cc0000";
+		assert((await call("/auth/login", { cookie: `lh_look=${light}` })).body.includes(":root{color-scheme:light;--background:#ffffff;"));
+		for (const bad of ["light.ffffff", "</style><script>", `${light}}body{}`]) assert((await call("/auth/login", { cookie: `lh_look=${bad}` })).body.includes(":root{color-scheme:dark;--background:#141414;"), bad);
+		for (const name of ["title", "ui", "prose"]) assert.equal((await call(`/auth/fonts/${name}`)).status, 200, name);
+		for (const name of ["nope", "../store.ts", "%2e%2e%2fstore.ts", "constructor"]) assert.notEqual((await call(`/auth/fonts/${name}`)).status, 200, name);
+	});
+
+	it("signs out by form with a redirect, from the app with the next address", async () => {
+		await store.create("Anna", PASSWORD, { first: true });
+		const form = await call("/auth/logout", { method: "POST", cookie: (await login("Anna")).cookie, form: {}, headers: page });
+		assert.deepEqual([form.status, form.headers.location], [303, "/auth/login"]);
+		const app = await post("/auth/logout", (await login("Anna")).cookie);
+		assert.deepEqual([app.status, JSON.parse(app.body)], [200, { next: "/auth/login" }]);
+		assert.match(app.headers["set-cookie"]![0]!, /Max-Age=0/);
+	});
+
 	it("shows a starting page and starts a stopped instance once", async () => {
 		await store.create("Anna", PASSWORD, { first: true });
 		const cookie = (await login("Anna")).cookie;
 		const answers = await Promise.all([call("/", { cookie, headers: page }), call("/api/chats", { cookie })]);
 		assert.deepEqual(answers.map((answer) => answer.status), [503, 503]);
-		assert(answers[0]!.body.includes("startet"));
+		assert(answers[0]!.body.includes("Starting LearnHarness") && answers[0]!.body.includes("/auth/logout"), "a way out without a running instance");
 		assert.equal(JSON.parse(answers[1]!.body).error.includes("starting"), true);
 		assert.deepEqual(calls, ["start Anna"]);
 	});

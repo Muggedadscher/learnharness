@@ -6,7 +6,8 @@
 import * as http from "node:http";
 import { AccountError, SESSION_TTL_MS, type Account, type Session, type Store } from "./store.ts";
 import type { Instances } from "./instances.ts";
-import { accountPage, loginPage, messagePage, setupPage, startingPage } from "./pages.ts";
+import { deviceName, LOOK_COOKIE, loginPage, messagePage, setupPage, startingPage } from "./pages.ts";
+import { answerFont } from "./fonts.ts";
 import { clientAddress, LoginLimiter } from "./rate-limit.ts";
 import { answerStudyFiles, studyFileRoute } from "./study-files.ts";
 
@@ -67,7 +68,7 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 
 	/** One password check at a time: each needs 32 MB and a full core. */
 	async function checkPassword(name: string, password: string): Promise<Account | null> {
-		if (waiting >= MAX_WAITING_LOGINS) throw new HttpError(503, "Gerade sind zu viele Anmeldungen offen. Versuche es gleich noch einmal.");
+		if (waiting >= MAX_WAITING_LOGINS) throw new HttpError(503, "Too many sign-ins are waiting. Please try again in a moment.");
 		waiting++;
 		const result = queue.then(() => store.authenticate(name, password));
 		queue = result.catch(() => undefined);
@@ -78,13 +79,14 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 		if (!trustedProxies.has((request.socket.remoteAddress ?? "").replace(/^::ffff:/i, ""))) return false;
 		return String(request.headers["x-forwarded-proto"] ?? "").split(",").at(-1)!.trim() === "https";
 	};
-	function readToken(request: http.IncomingMessage): string | undefined {
-		const wanted = isHttps(request) ? SECURE_COOKIE : COOKIE;
+	function readCookie(request: http.IncomingMessage, wanted: string): string | undefined {
 		for (const part of (request.headers.cookie ?? "").split(";")) {
 			const [name, value] = part.trim().split("=", 2);
 			if (name === wanted && value) return value;
 		}
 	}
+	const readToken = (request: http.IncomingMessage) => readCookie(request, isHttps(request) ? SECURE_COOKIE : COOKIE);
+	const context = (request: http.IncomingMessage) => ({ look: readCookie(request, LOOK_COOKIE) });
 	function cookie(request: http.IncomingMessage, token: string | null): string {
 		const secure = isHttps(request);
 		return `${secure ? SECURE_COOKIE : COOKIE}=${token ?? ""}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? SESSION_TTL_MS / 1000 : 0}${secure ? "; Secure" : ""}`;
@@ -106,7 +108,7 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 	const send = (response: http.ServerResponse, status: number, type: string, body: string, headers: http.OutgoingHttpHeaders = {}) => {
 		response.writeHead(status, {
 			"Content-Type": type, "Content-Length": Buffer.byteLength(body), "Cache-Control": "no-store",
-			"Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+			"Content-Security-Policy": "default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
 			"X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", ...headers,
 		});
 		response.end(body);
@@ -117,26 +119,40 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 		response.writeHead(303, { Location: location, "Cache-Control": "no-store", "Content-Length": 0, ...headers });
 		response.end();
 	};
-	const wantsPage = (request: http.IncomingMessage) => (request.method === "GET" || request.method === "HEAD") && String(request.headers.accept ?? "").includes("text/html");
+	const acceptsPage = (request: http.IncomingMessage) => String(request.headers.accept ?? "").includes("text/html");
+	const wantsPage = (request: http.IncomingMessage) => (request.method === "GET" || request.method === "HEAD") && acceptsPage(request);
+	/** Where to go next: a form follows it itself, the app's settings read it. */
+	const go = (request: http.IncomingMessage, response: http.ServerResponse, next: string, headers?: http.OutgoingHttpHeaders) => acceptsPage(request) ? redirect(response, next, headers) : json(response, 200, { next }, headers);
 
 	function checkSameOrigin(request: http.IncomingMessage) {
 		const site = request.headers["sec-fetch-site"];
 		let sameOrigin = false;
 		try { sameOrigin = new URL(request.headers.origin ?? "").host === String(request.headers.host).toLowerCase(); } catch { /* missing or "null" */ }
-		if ((site !== undefined && site !== "same-origin") || !(sameOrigin || (site === "same-origin" && request.headers.origin === undefined))) throw new HttpError(403, "Diese Anfrage kam von einer anderen Seite.");
+		if ((site !== undefined && site !== "same-origin") || !(sameOrigin || (site === "same-origin" && request.headers.origin === undefined))) throw new HttpError(403, "This request came from another site.");
 	}
 	async function readForm(request: http.IncomingMessage): Promise<URLSearchParams> {
-		if (!String(request.headers["content-type"] ?? "").startsWith("application/x-www-form-urlencoded")) throw new HttpError(415, "Dieses Format wird nicht unterstützt.");
+		if (!String(request.headers["content-type"] ?? "").startsWith("application/x-www-form-urlencoded")) throw new HttpError(415, "This format is not supported.");
 		const chunks: Buffer[] = [];
 		let size = 0;
 		for await (const chunk of request as AsyncIterable<Buffer>) {
 			size += chunk.length;
-			if (size > MAX_FORM_BYTES) throw new HttpError(413, "Die Eingabe ist zu groß.");
+			if (size > MAX_FORM_BYTES) throw new HttpError(413, "The input is too large.");
 			chunks.push(chunk);
 		}
 		return new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
 	}
-	const waitText = (seconds: number) => `Zu viele falsche Versuche. Bitte in ${Math.ceil(seconds / 60)} Minuten noch einmal.`;
+	const waitText = (seconds: number) => `Too many wrong attempts. Please try again in ${Math.ceil(seconds / 60)} minutes.`;
+
+	/** What the app's account settings show (components/settings/account-section.tsx). */
+	function overview(id: string, session: Session) {
+		const { name, admin } = store.get(id)!;
+		return {
+			id, name, admin,
+			signedIn: store.list().filter((entry) => entry.id !== id && session.accounts.includes(entry.id)).map((entry) => ({ id: entry.id, name: entry.name })),
+			accounts: admin ? store.list().filter((entry) => entry.id !== id).map((entry) => ({ id: entry.id, name: entry.name, locked: entry.locked })) : [],
+			devices: store.devices(id).map((device) => ({ name: deviceName(device.device), seenAt: device.seenAt, current: device === session })),
+		};
+	}
 
 	async function startInstance(account: Account): Promise<void> {
 		startedAt.set(account.id, Date.now());
@@ -156,8 +172,8 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 		}
 		if (route === "GET /auth/setup" || route === "POST /auth/setup") {
 			if (!empty) return redirect(response, "/auth/login");
-			if (!privateAddress(address)) throw new HttpError(403, "Das erste Konto lässt sich nur im Heimnetz anlegen.");
-			if (request.method !== "POST") return html(response, 200, setupPage());
+			if (!privateAddress(address)) throw new HttpError(403, "The first account can only be created from the home network.");
+			if (request.method !== "POST") return html(response, 200, setupPage(context(request)));
 			checkSameOrigin(request);
 			const form = await readForm(request);
 			const name = form.get("name") ?? "";
@@ -168,25 +184,25 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 				return redirect(response, "/", { "Set-Cookie": cookie(request, store.signIn(account.id, request.headers["user-agent"] ?? "")) });
 			} catch (error) {
 				if (!(error instanceof AccountError)) throw error;
-				return html(response, 400, setupPage({ error: error.message, name }));
+				return html(response, 400, setupPage({ error: error.message, name, ...context(request) }));
 			}
 		}
 		if (empty) return redirect(response, "/auth/setup");
 		if (route === "GET /auth/login") {
 			const add = url.searchParams.get("add") === "1" && current !== null;
 			const next = safeNext(url.searchParams.get("next"));
-			return current && !add ? redirect(response, next) : html(response, 200, loginPage({ next, add }));
+			return current && !add ? redirect(response, next) : html(response, 200, loginPage({ next, add, ...context(request) }));
 		}
 		if (route === "POST /auth/login") {
 			checkSameOrigin(request);
 			const form = await readForm(request);
 			const name = form.get("name") ?? "", next = safeNext(form.get("next")), add = form.get("add") === "1" && current !== null;
 			const wait = limiter.take(address);
-			if (wait) return html(response, 429, loginPage({ error: waitText(wait), name, next, add }), { "Retry-After": wait });
+			if (wait) return html(response, 429, loginPage({ error: waitText(wait), name, next, add, ...context(request) }), { "Retry-After": wait });
 			const account = await checkPassword(name, form.get("password") ?? "");
 			if (!account) {
 				log(`failed sign-in from ${address}`);
-				return html(response, 401, loginPage({ error: "Name oder Passwort stimmt nicht.", name, next, add }));
+				return html(response, 401, loginPage({ error: "Wrong name or password.", name, next, add, ...context(request) }));
 			}
 			limiter.succeed(address);
 			const token = store.signIn(account.id, request.headers["user-agent"] ?? "", current?.token);
@@ -199,68 +215,69 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 			const token = readToken(request);
 			if (token) store.signOut(token);
 			closeStale();
-			return redirect(response, "/auth/login", { "Set-Cookie": cookie(request, null) });
+			return go(request, response, "/auth/login", { "Set-Cookie": cookie(request, null) });
 		}
 
-		if (!current) return request.method === "GET" ? redirect(response, "/auth/login") : html(response, 401, loginPage({ error: "Bitte zuerst anmelden." }));
+		if (!current) return wantsPage(request) ? redirect(response, "/auth/login") : json(response, 401, { error: "Please sign in again." });
 		const { account, token, session } = current;
-		const show = (status: number, note: { error?: string; done?: string } = {}) => html(response, status, accountPage({ account: store.get(account.id) ?? account, session, accounts: store.list(), devices: store.devices(account.id), ...note }));
-		if (route === "GET /auth") return show(200);
-		if (request.method !== "POST") throw new HttpError(404, "Diese Seite gibt es nicht.");
+		if (route === "GET /auth") return redirect(response, "/");
+		if (route === "GET /auth/account") return json(response, 200, overview(account.id, session));
+		const done = () => json(response, 200, overview(account.id, session));
+		if (request.method !== "POST") throw new HttpError(404, "This page does not exist.");
 		checkSameOrigin(request);
 		const form = await readForm(request);
 		/** A stolen open tab must not be enough to take over accounts. */
 		const confirm = async () => {
 			const wait = limiter.take(address);
 			if (wait) throw new AccountError(waitText(wait));
-			if (!await checkPassword(account.name, form.get("current") ?? "")) throw new AccountError("Dein Passwort stimmt nicht.");
+			if (!await checkPassword(account.name, form.get("current") ?? "")) throw new AccountError("Your own password is wrong.");
 			limiter.succeed(address);
 		};
 		try {
 			if (route === "POST /auth/switch") {
 				const id = form.get("account") ?? "";
-				if (store.get(id)?.locked !== false || !store.switchTo(token, id)) throw new AccountError("Dieses Konto ist hier nicht angemeldet.");
+				if (store.get(id)?.locked !== false || !store.switchTo(token, id)) throw new AccountError("This account is not signed in here.");
 				closeStale();
-				return redirect(response, "/");
+				return go(request, response, "/");
 			}
 			if (route === "POST /auth/logout-all") {
 				store.signOutEverywhere(account.id);
 				closeStale();
-				return redirect(response, "/auth/login", store.session(token) ? {} : { "Set-Cookie": cookie(request, null) });
+				return go(request, response, "/auth/login", store.session(token) ? {} : { "Set-Cookie": cookie(request, null) });
 			}
 			if (route === "POST /auth/password") {
 				await confirm();
 				await store.setPassword(account.id, form.get("password") ?? "");
 				store.signOutEverywhere(account.id, token);
 				closeStale();
-				return show(200, { done: "Das Passwort ist geändert. Andere Geräte sind abgemeldet." });
+				return done();
 			}
-			if (!account.admin) throw new HttpError(403, "Das darf nur das Verwalter-Konto.");
+			if (!account.admin) throw new HttpError(403, "Only an account that manages the others may do this.");
 			if (route === "POST /auth/accounts") {
 				const created = await store.create(form.get("name") ?? "", form.get("password") ?? "");
 				log(`account ${created.id} created by ${account.id}`);
 				void startInstance(created);
-				return show(200, { done: `Das Konto „${created.name}“ ist angelegt.` });
+				return done();
 			}
 			const target = store.get(form.get("account") ?? "");
-			if (!target) throw new AccountError("Dieses Konto gibt es nicht mehr.");
-			if (target.id === account.id) throw new AccountError("Das geht nicht mit dem eigenen Konto.");
+			if (!target) throw new AccountError("This account no longer exists.");
+			if (target.id === account.id) throw new AccountError("This does not work with your own account.");
 			switch (route) {
 				case "POST /auth/accounts/lock":
 					store.setLocked(target.id, true);
 					closeStale();
 					await instances.stop(target).catch((error: Error) => log(`could not stop instance ${target.id}: ${error.message}`));
-					return show(200, { done: `„${target.name}“ ist gesperrt und überall abgemeldet.` });
+					return done();
 				case "POST /auth/accounts/unlock":
 					store.setLocked(target.id, false);
 					void startInstance(target);
-					return show(200, { done: `„${target.name}“ ist wieder offen.` });
+					return done();
 				case "POST /auth/accounts/reset":
 					await confirm();
 					await store.setPassword(target.id, form.get("password") ?? "");
 					store.signOutEverywhere(target.id);
 					closeStale();
-					return show(200, { done: `„${target.name}“ hat ein neues Passwort und ist überall abgemeldet.` });
+					return done();
 				case "POST /auth/accounts/delete":
 					await confirm();
 					// Lock first: if setting the data aside fails, the account is still there to retry.
@@ -269,16 +286,16 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 					try { await instances.remove(target); }
 					catch (error) {
 						log(`could not remove instance ${target.id}: ${(error as Error).message}`);
-						throw new AccountError(`„${target.name}“ ist gesperrt, aber die Daten ließen sich nicht entfernen. Bitte noch einmal versuchen.`);
+						throw new AccountError(`${target.name} is locked, but the data could not be removed. Please try again.`);
 					}
 					store.remove(target.id);
 					log(`account ${target.id} removed by ${account.id}`);
-					return show(200, { done: `„${target.name}“ ist gelöscht.` });
+					return done();
 			}
-			throw new HttpError(404, "Diese Seite gibt es nicht.");
+			throw new HttpError(404, "This page does not exist.");
 		} catch (error) {
 			if (!(error instanceof AccountError)) throw error;
-			return show(400, { error: error.message });
+			return json(response, 400, { error: error.message });
 		}
 	}
 
@@ -312,7 +329,7 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 				return json(response, 502, { error: "LearnHarness did not answer. Please try again." });
 			}
 			if (Date.now() - (startedAt.get(account.id) ?? 0) > RESTART_MS) void startInstance(account);
-			if (wantsPage(request)) html(response, 503, startingPage(), { "Retry-After": 2 });
+			if (wantsPage(request)) html(response, 503, startingPage(context(request)), { "Retry-After": 2 });
 			else json(response, 503, { error: "LearnHarness is starting. Please try again." }, { "Retry-After": 2 });
 		});
 		response.on("close", () => { live.delete(response); upstream.destroy(); });
@@ -324,7 +341,8 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 		void (async () => {
 			const url = new URL(request.url?.startsWith("/") ? `http://gateway.invalid${request.url}` : "http://gateway.invalid/auth/none");
 			if (url.pathname === "/auth/health") return json(response, 200, { ok: true });
-			if (httpsOnly && !isHttps(request)) throw new HttpError(403, "Bitte die https-Adresse benutzen.");
+			if (url.pathname.startsWith("/auth/fonts/") && request.method === "GET") return answerFont(url.pathname.slice("/auth/fonts/".length), response);
+			if (httpsOnly && !isHttps(request)) throw new HttpError(403, "Please use the https address.");
 			if (url.pathname === "/auth" || url.pathname.startsWith("/auth/")) return await auth(request, response, url);
 			const current = signedIn(request);
 			const fileRoute = current && studyFileRoute(request.method, url.pathname, files);
@@ -345,7 +363,9 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 			const known = error instanceof HttpError;
 			if (!known) log(`request failed: ${(error as Error).stack ?? error}`);
 			response.setHeader("Connection", "close");
-			html(response, known ? error.status : 500, messagePage("Das hat nicht geklappt", known ? error.message : "Auf dem Server ist ein Fehler passiert."));
+			const status = known ? error.status : 500, text = known ? error.message : "Something went wrong on the server.";
+			if (acceptsPage(request)) html(response, status, messagePage("That did not work", text, context(request)));
+			else json(response, status, { error: text });
 		});
 	});
 	server.requestTimeout = UPLOAD_MS;

@@ -75,8 +75,8 @@ final class Browser: NSObject {
 		guard !asking, upload == nil, let file = incoming.first, webView.window != nil else { return }
 		asking = true
 		let folder = server.openStudyFolder(in: webView.url) ?? ""
-		let target = folder.isEmpty ? "in deinen Studienordner" : "in den Ordner „\(folder)“"
-		ask("„\(file.lastPathComponent)“ hochladen?", "Die Datei kommt \(target).", actions: [("Abbrechen", .cancel), ("Hochladen", .default)]) { [weak self] choice in
+		let target = folder.isEmpty ? "your study folder" : "the folder “\(folder)”"
+		ask("Upload “\(file.lastPathComponent)”?", "It goes into \(target).", actions: [("Cancel", .cancel), ("Upload", .default)]) { [weak self] choice in
 			guard let self else { return }
 			asking = false
 			if choice == 1 { send(file, to: folder) } else { finish(file) }
@@ -96,7 +96,7 @@ final class Browser: NSObject {
 			} catch {
 				self.upload = nil
 				asking = true
-				ask("„\(file.lastPathComponent)“ wurde nicht hochgeladen", error.localizedDescription, actions: [("Verwerfen", .cancel), ("Erneut versuchen", .default)]) { [weak self] choice in
+				ask("“\(file.lastPathComponent)” was not uploaded", error.localizedDescription, actions: [("Discard", .cancel), ("Try Again", .default)]) { [weak self] choice in
 					guard let self else { return }
 					asking = false
 					if choice == 1 { send(file, to: folder) } else { finish(file) }
@@ -199,7 +199,7 @@ extension Browser: WKUIDelegate {
 
 	func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
 		await withCheckedContinuation { done in
-			ask(nil, message, actions: [("Abbrechen", .cancel), ("OK", .default)]) { done.resume(returning: $0 == 1) }
+			ask(nil, message, actions: [("Cancel", .cancel), ("OK", .default)]) { done.resume(returning: $0 == 1) }
 		}
 	}
 }
@@ -209,12 +209,12 @@ extension Browser: WKUIDelegate {
 extension Browser: WKDownloadDelegate {
 	func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String) async -> URL? {
 		if let status = (response as? HTTPURLResponse)?.statusCode, status >= 400 {
-			tell("Datei nicht geladen", status == 401 ? "Melde dich zuerst wieder an." : "Der Server antwortet mit Fehler \(status).")
+			tell("Could not load the file", status == 401 ? "Please sign in again first." : "The server answered with error \(status).")
 			return nil
 		}
 		let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
 		do { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
-		catch { tell("Datei nicht geladen", error.localizedDescription); return nil }
+		catch { tell("Could not load the file", error.localizedDescription); return nil }
 		let file = folder.appending(path: (suggestedFilename as NSString).lastPathComponent)
 		downloads[ObjectIdentifier(download)] = file
 		return file
@@ -230,7 +230,7 @@ extension Browser: WKDownloadDelegate {
 	func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
 		guard let file = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
 		try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
-		tell("Datei nicht geladen", error.localizedDescription)
+		tell("Could not load the file", error.localizedDescription)
 	}
 }
 
@@ -247,12 +247,12 @@ struct BrowserView: View {
 			WebViewHost(browser: browser).ignoresSafeArea().opacity(browser.problem == nil ? 1 : 0)
 			if let problem = browser.problem {
 				ContentUnavailableView {
-					Label("Server nicht erreichbar", systemImage: "wifi.exclamationmark")
+					Label("Can't reach the server", systemImage: "wifi.exclamationmark")
 				} description: {
 					Text(problem)
 				} actions: {
-					Button("Erneut versuchen", action: browser.retry).buttonStyle(.borderedProminent)
-					Button("Server ändern", action: changeServer)
+					Button("Try Again", action: browser.retry).buttonStyle(.borderedProminent)
+					Button("Change Server", action: changeServer)
 				}
 			} else if browser.loading {
 				ProgressView()
@@ -261,7 +261,7 @@ struct BrowserView: View {
 				VStack(spacing: 12) {
 					Text(upload.file.lastPathComponent).font(.headline).lineLimit(2)
 					ProgressView(value: upload.progress)
-					Button("Abbrechen", role: .cancel, action: upload.cancel)
+					Button("Cancel", role: .cancel, action: upload.cancel)
 				}
 				.padding(20)
 				.frame(maxWidth: 300)

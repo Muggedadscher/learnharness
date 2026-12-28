@@ -26,7 +26,7 @@ Debian 13, x64. As root:
    A release packed elsewhere works too: unpack it and run its `deploy/install.sh`.
 
 3. Open `http://SERVER:3000` in the home network and create the first account. It manages the others. Setup closes after that and is never offered to a public address.
-4. Claude: run `claude setup-token`, then `learnharness-claude-token` and paste the token. It belongs to one person's subscription and lasts one year. In LearnHarness, turn on **Settings → Providers → Claude Code**.
+4. Claude: run `claude setup-token`, then `/usr/local/sbin/learnharness-claude-token` (`pct enter` leaves that folder out of the search path) and paste the token. It belongs to one person's subscription and lasts one year. In LearnHarness, turn on **Settings → Providers → Claude Code**.
 
 Update: `learnharness-update REPOSITORY COMMIT`. The release before it stays in `/opt/learnharness/releases`.
 

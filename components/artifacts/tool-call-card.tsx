@@ -120,7 +120,7 @@ function ToolCallTrace({ part: p, tool, arg }: { part: ToolCallPart; tool: strin
 			onKeyDown={event => toolTraceKey(event, hasReadImage)}
 		>
 			<TranscriptSummary aria-keyshortcuts={shortcuts || undefined}>
-				<span className={`font-medium uppercase tracking-wide ${failed ? "text-error" : ""}`}>
+				<span className={`shrink-0 font-medium uppercase tracking-wide ${failed ? "text-error" : ""}`}>
 					{tool}
 				</span>
 				{arg && <span className="truncate">{arg}</span>}

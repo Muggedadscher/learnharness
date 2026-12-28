@@ -48,7 +48,7 @@ export function LiveToolCard({ part }: ArtifactPartProps) {
 		>
 			<TranscriptSummary>
 				<BrailleSpinner label={`${toolActivityLabel(tool)} — live`} />
-				<Shimmer duration={1} className="text-xs">
+				<Shimmer duration={1} className="shrink-0 text-xs">
 					{toolActivityLabel(tool)}
 				</Shimmer>
 				{arg && <span className="truncate">{arg}</span>}

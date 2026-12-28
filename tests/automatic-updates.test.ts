@@ -14,7 +14,7 @@ const mainFile = fileURLToPath(new URL("../electron/main.cjs", import.meta.url))
 const mainSource = readFileSync(mainFile, "utf8");
 const mainRequire = createRequire(mainFile);
 
-function fixture({ packaged = true, updaterMissing = false, platform = "darwin", home = "/fixture/home" } = {}) {
+function fixture({ packaged = true, updaterMissing = false, feed = true, platform = "darwin", home = "/fixture/home" } = {}) {
 	let settings: string | Error = JSON.stringify({ version: 1, general: { autoUpdate: true } });
 	const settingsReads: string[] = [];
 	const order: string[] = [];
@@ -102,11 +102,11 @@ function fixture({ packaged = true, updaterMissing = false, platform = "darwin",
 					settingsReads.push(file);
 					if (settings instanceof Error) throw settings;
 					return settings;
-				}, mkdirSync() {}, appendFileSync() {},
+				}, mkdirSync() {}, appendFileSync() {}, existsSync: (file: string) => file !== "/fixture/resources/app-update.yml" || feed,
 			};
 			return mainRequire(id);
 		},
-		process: { argv: [], env: { LH_DEV_URL: "http://127.0.0.1:9000" }, platform, on() {} },
+		process: { argv: [], env: { LH_DEV_URL: "http://127.0.0.1:9000" }, resourcesPath: "/fixture/resources", platform, on() {} },
 		__dirname: path.dirname(mainFile), URL, AbortController,
 		setInterval: (callback: () => void, delay: number) => intervals.push({ callback, delay }),
 		setTimeout() {},
@@ -168,9 +168,9 @@ describe("automatic-update preference gate", () => {
 		assert.equal(f.settingsReads.length, 3);
 	});
 
-	for (const label of ["unpackaged", "missing updater"] as const) {
+	for (const label of ["unpackaged", "missing updater", "no update feed"] as const) {
 		it(`${label} stays unavailable, not a saved OFF preference`, async () => {
-			const f = fixture({ packaged: label !== "unpackaged", updaterMissing: label === "missing updater" });
+			const f = fixture({ packaged: label !== "unpackaged", updaterMissing: label === "missing updater", feed: label !== "no update feed" });
 			f.run("setupAutoUpdater()"); await f.check(true); await f.check();
 			assert.equal(f.updater.checks, 0);
 			assert.equal(f.settingsReads.length, 0);

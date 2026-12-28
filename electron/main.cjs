@@ -588,6 +588,13 @@ function setupAutoUpdater() {
 		reportUpdateStatus("disabled");
 		return;
 	}
+	// electron-builder leaves the feed out of a build made with only `dir`:
+	// someone's own build, which no release may replace.
+	if (!process.env.LH_UPDATE_FEED && !fs.existsSync(path.join(process.resourcesPath, "app-update.yml"))) {
+		log("auto-update: build without an update feed — updater disabled");
+		reportUpdateStatus("disabled");
+		return;
+	}
 	try {
 		autoUpdater = require("electron-updater").autoUpdater;
 	} catch (err) {

@@ -75,6 +75,17 @@ clients:
 
 A `settings.json` and a `themes` folder in `/etc/learnharness/new-account`, copied from the data folder of an account, are what every new account starts with. Afterwards each account changes them for itself.
 
+## Mac
+
+The desktop app of this source tree connects with **Connect to Server…** in the app menu. To build it with your own Apple Development certificate (after `npm ci`):
+
+```bash
+npm run build && node scripts/build-server.mjs
+npx electron-builder --mac dir --arm64 -c.mac.type=development -c.mac.notarize=false
+```
+
+`dist/mac-arm64/LearnHarness.app` is meant for the Mac that built it. It has no update feed, so an official release never replaces it.
+
 ## iPhone
 
 Any browser works. The small app in [`ios/`](../ios/README.md) adds file previews, sharing into the study folder and the microphone.

@@ -6,6 +6,7 @@ import { PaperclipIcon } from "lucide-react";
 import { directoryReferencePath, quoteFilePath } from "@/src/core";
 import { Hint } from "@/components/ui/hint";
 import { INSERT_FILE_PATHS_EVENT } from "@/components/path-input";
+import { StudyPicker, useStudyFolderConfigured } from "@/components/study-files";
 import { hasLocalPaths, uploadFiles } from "@/components/upload-files";
 import { InteractionLayerOwner, useInteractionLayer, useInteractionLayers, useOptionalInteractionLayers } from "./interaction-layers";
 import { INTERACTION_LAYER_Z_BASE } from "./host-dialog";
@@ -79,12 +80,17 @@ function AttachmentPopup({ anchorRef, rootRef, open, close, children }: {
  * what it can. A browser File has no local path, so there the picked files
  * are uploaded and their server paths enter the draft instead. The separate
  * native folder choice is desktop only and returns the directory itself,
- * including an empty directory.
+ * including an empty directory. Where a study folder is connected, its files
+ * are the second choice; they are already on the server and are not copied.
  */
 export function AttachFilesButton({ editorRef }: { editorRef: React.RefObject<HTMLDivElement | null> }) {
 	const controller = useOptionalInteractionLayers();
 	const pickerRef = useRef<HTMLInputElement>(null);
 	const desktop = useDesktopPaths();
+	const studyFolder = useStudyFolderConfigured() && !desktop;
+	const [picking, setPicking] = useState(false);
+	const menu = desktop || studyFolder;
+	const menuLabel = desktop ? "Attach files or a folder" : "Attach files";
 	const buttonRef = useRef<HTMLButtonElement>(null);
 	const popupRef = useRef<HTMLDivElement>(null);
 	const choosingFolder = useRef(false);
@@ -173,23 +179,23 @@ export function AttachFilesButton({ editorRef }: { editorRef: React.RefObject<HT
 					e.currentTarget.value = ""; // allow re-picking the same file
 				}}
 			/>
-			<Hint label={desktop ? "Attach files or a folder" : "Attach files"}>
+			<Hint label={menuLabel}>
 				<button
 					ref={buttonRef}
 					type="button"
 					aria-label="Attach files"
 					aria-disabled={uploading}
-					aria-haspopup={desktop ? "menu" : undefined}
-					aria-expanded={desktop ? open : undefined}
+					aria-haspopup={menu ? "menu" : undefined}
+					aria-expanded={menu ? open : undefined}
 					data-testid="attach-files"
-					onClick={() => { if (uploading) return; setNotice(""); if (desktop) setOpen(!open); else pickerRef.current?.click(); }}
+					onClick={() => { if (uploading) return; setNotice(""); if (menu) setOpen(!open); else pickerRef.current?.click(); }}
 					className="flex size-10 shrink-0 items-center justify-center rounded-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground"
 				>
 					<PaperclipIcon className="size-4" />
 				</button>
 			</Hint>
 			{(open || notice) && <AttachmentPopup anchorRef={buttonRef} rootRef={popupRef} open={open} close={() => setOpen(false)}><div ref={popupRef} role={open ? "menu" : "status"}
-				aria-label={open ? "Attach files or a folder" : undefined}
+				aria-label={open ? menuLabel : undefined}
 				data-testid="attachment-popup"
 				style={{ position: "fixed", zIndex: 60, ...(placement ?? { left: 0, top: 0, visibility: "hidden" }), overflowY: "auto" }}
 				className={open ? "w-max rounded-lg border bg-card p-1 shadow-lg" : "w-64 rounded-lg border bg-card p-2 text-xs text-muted-foreground shadow-lg"}
@@ -200,12 +206,16 @@ export function AttachFilesButton({ editorRef }: { editorRef: React.RefObject<HT
 					if (next >= 0) { event.preventDefault(); buttons[next]?.focus(); }
 				}}>
 				{open ? <>
-					<button type="button" role="menuitem" className="block w-full rounded px-2 py-1 text-left text-xs hover:bg-accent"
-						onClick={() => { setOpen(false); pickerRef.current?.click(); }}>Files</button>
-					<button type="button" role="menuitem" className="block w-full rounded px-2 py-1 text-left text-xs hover:bg-accent"
-						onClick={() => { void chooseFolder(); }}>Folder</button>
+					<button type="button" role="menuitem" className="block w-full rounded px-2 py-1 text-left text-xs hover:bg-accent phone:px-3 phone:py-2.5"
+						onClick={() => { setOpen(false); pickerRef.current?.click(); }}>{desktop ? "Files" : "From this device"}</button>
+					<button type="button" role="menuitem" className="block w-full rounded px-2 py-1 text-left text-xs hover:bg-accent phone:px-3 phone:py-2.5"
+						onClick={() => { if (desktop) void chooseFolder(); else { setOpen(false); setPicking(true); } }}>{desktop ? "Folder" : "From the study folder"}</button>
 				</> : notice}
 			</div></AttachmentPopup>}
+			{picking && <StudyPicker mode="files" title="Attach from the study folder" confirm="Attach" onClose={() => setPicking(false)} onPick={(paths) => {
+				setPicking(false);
+				editorRef.current?.dispatchEvent(new CustomEvent(INSERT_FILE_PATHS_EVENT, { detail: paths }));
+			}} />}
 		</div>
 	);
 }

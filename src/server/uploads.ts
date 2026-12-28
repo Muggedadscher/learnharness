@@ -8,6 +8,7 @@
  * this handler applies the same request policy itself before any other work.
  */
 import { randomBytes } from "node:crypto";
+import { subscribe } from "node:diagnostics_channel";
 import { createWriteStream } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import * as path from "node:path";
@@ -19,6 +20,18 @@ import { MAX_UPLOAD_BYTES, UPLOAD_TOO_LARGE_MESSAGE } from "../../lib/upload-lim
 import { apiRequestRefusal } from "./desktop-access.ts";
 
 const MAX_NAME_BYTES = 200;
+
+/** As long as the sign-in gateway allows (gateway/server.ts). */
+const UPLOAD_MS = 30 * 60 * 1000;
+
+/** Node ends every request that takes longer than five minutes, which a large
+ * file from a phone does. Next offers no setting for it and creates the server
+ * itself, so the server is taken from its first request. */
+export function allowLongUploads(): void {
+	subscribe("http.server.request.start", (message) => {
+		(message as { server: { requestTimeout: number } }).server.requestTimeout = UPLOAD_MS;
+	});
+}
 
 class UploadTooLargeError extends Error {}
 

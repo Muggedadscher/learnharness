@@ -10,7 +10,7 @@ import { isPluginSessionKindId } from "@/src/core";
 import { matchesSessionFilter, recordOfKind, sessionFilters, sessionKindOf, type CatalogSessionKind, type SessionFilter } from "@/components/session-kind-catalog";
 import { clearOpeningPrompt } from "@/components/opening-prompt";
 import type { ChatDeleteMode, ThemeMode } from "@/src/core";
-import { DumbbellIcon, FolderPlusIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react";
+import { DumbbellIcon, FolderIcon, FolderPlusIcon, PanelLeftCloseIcon, PanelLeftOpenIcon, PlusIcon, SearchIcon, SettingsIcon } from "lucide-react";
 import { ActivitySection } from "@/components/activity-dock";
 import { CoverageMenuBlock } from "@/components/extraction-coverage";
 import { LhMark } from "@/components/lh-mark";
@@ -70,6 +70,7 @@ import type { UpdateState } from "@/components/settings/update-settings.tsx";
 import { FilePathDropZone } from "@/components/file-path-drop-zone";
 import { PhoneRuntime, usePhone } from "@/components/phone";
 import { AccountEntry } from "@/components/account-entry";
+import { useStudyFolderConfigured } from "@/components/study-files";
 import type { DesktopUIPreferences } from "@/components/ui-preferences";
 export const SIDEBAR_AUTOCLOSE = 928;
 
@@ -482,6 +483,7 @@ function SessionsSidebar() {
 		window.localStorage.setItem(KIND_FILTER_KEY, f);
 	}, []);
 	const pathname = usePathname();
+	const studyFolder = useStudyFolderConfigured();
 	const router = useRouter();
 	const { open: openSettings } = useSettingsDialog();
 
@@ -966,6 +968,16 @@ function SessionsSidebar() {
 							<span className="sr-only">create a new {kind.label} session</span>
 						</button>
 					))}
+					{studyFolder && <button
+						type="button"
+						data-testid="files-entry"
+						title="Files"
+						onClick={() => router.push("/files")}
+						className="flex min-w-0 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+					>
+						<FolderIcon className="size-3 shrink-0" />
+						<span className="min-w-0 truncate">Files</span>
+					</button>}
 				</PluginSidebarActions>
 
 				<div className="mx-3 mb-2 flex items-center gap-2">

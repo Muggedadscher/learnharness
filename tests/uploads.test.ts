@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import http from "node:http";
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
-import { uploadFileName, uploadResponse } from "../src/server/uploads.ts";
+import { allowLongUploads, uploadFileName, uploadResponse } from "../src/server/uploads.ts";
 
 const root = mkdtempSync(join(tmpdir(), "lh-uploads-"));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -73,4 +74,14 @@ describe("attachment uploads", () => {
 		assert.throws(() => readdirSync(dir), /ENOENT/);
 		assert.equal(dirname(dir), root);
 	});
+});
+
+it("a slow upload is not cut off after Node's five minutes", async () => {
+	allowLongUploads();
+	const server = http.createServer((_request, response) => response.end());
+	await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+	assert.equal(server.requestTimeout, 300_000);
+	await (await fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}`)).text();
+	assert.equal(server.requestTimeout, 30 * 60 * 1000);
+	server.close();
 });

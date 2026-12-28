@@ -11,6 +11,7 @@ import { useFieldCycle } from "@/components/field-cycle";
 import { useOptionalInteractionLayers } from "./interaction-layers";
 import { isInteractionScopeEligible } from "./plugin-input-focus";
 import { SidebarToggle } from "@/components/sidebar";
+import { takeDraftFiles } from "@/components/study-files";
 import { SetupDialog } from "@/components/setup-dialog";
 import { useModelSetup, selectedModelUnavailable, openModelPicker, ZeroKeysPill } from "@/components/setup-cta";
 import { StatsBar } from "@/components/stats-bar";
@@ -20,7 +21,7 @@ import { OPENING_PROMPT_FAILURE } from "@/components/opening-prompt";
 import { SessionStarter } from "@/components/start-session";
 import type { CaptureClipboardSubmission } from "./plugin-submission-adapters";
 import type { ChatKind, ChatSettings, GraphSnapshot, PluginSessionKindId, PluginSessionShape } from "@/src/core";
-import { isPluginSessionKindId } from "@/src/core";
+import { isPluginSessionKindId, quoteFilePath } from "@/src/core";
 import { graphPicksFor, sessionKindOf } from "@/components/session-kind-catalog";
 import { useKindCatalog } from "@/components/session-kind-icon";
 
@@ -304,6 +305,11 @@ export function NewSession({ initialConfigured, mode = "teach", initialKind }: {
 		textRef.current = v;
 		setText(v);
 	};
+	// Files chosen on the Files page open the draft.
+	useEffect(() => {
+		const files = takeDraftFiles();
+		if (files.length) applyText(`${files.map(quoteFilePath).join(" ")} ${textRef.current}`);
+	}, []);
 	const [busy, setBusy] = useState(false);
 	const startingRef = useRef<AbortController | null>(null);
 	useLayoutEffect(() => () => startingRef.current?.abort(), []);

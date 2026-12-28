@@ -71,6 +71,7 @@ export { admitRecordExtraction } from "./record-extraction.ts";
 export { chatDeletionReserved, deletionPendingResponse } from "./chat-deletion-reservation.ts";
 export { FolderDeletionPendingError } from "./folder-deletion-scope.ts";
 export { uploadResponse } from "./uploads.ts";
+export { filesChangeResponse, filesConfigured, filesContentResponse, filesListResponse, filesTrashResponse, filesUploadResponse } from "./files.ts";
 export { pluginProblemAvailabilityOf, type ProblemTypeResolver } from "./plugin-problems.ts";
 export { pluginQuestionAvailabilityOf, reconcilePluginQuestionCompatibility, preparePluginQuestionDismissal, type QuestionTypeResolver } from "./plugin-questions.ts";
 export { claudeCodeInstallationResponse } from "./claude-code.ts";

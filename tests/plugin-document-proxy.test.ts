@@ -28,6 +28,7 @@ it("Proxy excludes only the exact document endpoint, optional trailing slash and
 		documentPath, `${documentPath}/`, `${documentPath}?request=1`, `${documentPath}/?request=1`,
 		"/api/plugins/document%2Done/documents/markdown", "/api/plugins/%64ocument-one/documents/markdown/",
 		"/api/uploads", "/api/uploads/", "/api/uploads?name=a.pdf",
+		"/api/files/content", "/api/files/content/", "/api/files/content?path=a.pdf",
 	]) assert.equal(proxyMatches(path), false, path);
 });
 
@@ -38,7 +39,7 @@ it("Proxy retains API roots, siblings, endpoint lookalikes and all other API rou
 		"/api/plugins/document-one/documents", "/api/plugins/document-one/documents/other",
 		`${documentPath}/extra`, `${documentPath}ish`, `${documentPath}.json`, `${documentPath}.rsc`,
 		"/api/plugins/document-one/other/documents/markdown", "/api/plugins/documents/markdown",
-		"/api/uploads/extra", "/api/uploadsx", "/api/plugins/uploads", "/api/graph/import", "/api/events", "/api/chat", "/api/settings/models", "/api/chats/scratch/markdown",
+		"/api/files", "/api/files/trash", "/api/files/content/extra", "/api/uploads/extra", "/api/uploadsx", "/api/plugins/uploads", "/api/graph/import", "/api/events", "/api/chat", "/api/settings/models", "/api/chats/scratch/markdown",
 	]) assert.equal(proxyMatches(path), true, path);
 	// Pages pass through for the sign-in gateway check only (tests/gateway-policy.test.ts).
 	for (const path of ["/", "/chat/new", "/apix", "/api-other/plugins/document-one/documents/markdown"]) {

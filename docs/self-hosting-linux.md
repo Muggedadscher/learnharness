@@ -42,6 +42,21 @@ Dictation and the clipboard need HTTPS. The proxy must pass the original `Host` 
 
 Restart with `systemctl restart learnharness-gateway 'learnharness@*'`. Streams need no proxy setting: the gateway sends `X-Accel-Buffering: no`.
 
+## Study folder
+
+One folder of an OpenCloud user becomes **Files** in the sidebar and a second choice behind the paperclip. The learner can upload, open, download, rename, move, delete and restore there; all accounts share it. Set in `/etc/learnharness/files.env` (mode `0600`):
+
+| Setting | Value |
+| --- | --- |
+| `LH_FILES_URL` | OpenCloud's address |
+| `LH_FILES_USER`, `LH_FILES_TOKEN` | The user and an app token (`opencloud auth-app create --user-name=NAME --expiration=8760h`). The token opens that user's whole account; LearnHarness never leaves the study folder. |
+| `LH_FILES_ROOT` | The folder in the user's personal space, such as `Documents/Study` |
+| `LH_FILES_MOUNT` | The same folder as a read-only mount on this server. The agent reads files here. Without it, Files works but nothing can be attached. |
+
+- The agent has no tool that changes these files, and the mount must be read-only so that nothing else can either.
+- Nothing is overwritten: a taken name gets a number. Deleted items go to OpenCloud's trash; emptying it is left to OpenCloud.
+- The code is in [`src/server/files.ts`](../src/server/files.ts), measured against OpenCloud 9.1.
+
 ## Data
 
 | Path | Content |
@@ -49,7 +64,7 @@ Restart with `systemctl restart learnharness-gateway 'learnharness@*'`. Streams 
 | `/var/lib/learnharness/ACCOUNT/data` | Sessions, graph, settings, uploads |
 | `/var/lib/learnharness-gateway` | Accounts (scrypt hashes) and signed-in devices |
 | `/var/lib/learnharness-removed` | Deleted accounts, kept for 30 days |
-| `/etc/learnharness` | Gateway settings and the Claude token |
+| `/etc/learnharness` | Gateway settings, the Claude token and the study folder's token |
 
 Back up all four. If the only administrator forgets the password, nobody can reset it in the browser; restore `accounts.json` from a backup.
 

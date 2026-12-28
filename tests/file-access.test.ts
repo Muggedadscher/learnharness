@@ -125,6 +125,22 @@ describe("optional folder policy (finishing lickbot #157)", () => {
 		setFileAccessPolicy(() => ({ restricted: "yes", folders: [a] }) as unknown as FileAccessPolicy);
 		await assert.rejects(lsTool.execute!("x", {}), /configuration error/);
 	});
+	it("finds accented names stored in either Unicode spelling, still behind the gate", async () => {
+		policy = { restricted: true, folders: [a] };
+		const course = "Übung für Anfänger";
+		for (const [stored, asked] of [["NFC", "NFD"], ["NFD", "NFC"]] as const) {
+			const file = path.join(a, course.normalize(stored), `${stored} Lösung.md`.normalize(stored));
+			await write(file, "accented notes\n");
+			assert.equal(resolveSourcePath(file.normalize(asked)), file);
+			assert.match(await text(findTool, { pattern: `${stored} Lö*`.normalize(asked) }), new RegExp(`${stored} L`));
+			await fs.rm(path.dirname(file), { recursive: true });
+		}
+		const missing = path.join(a, "Größe.md");
+		assert.equal(resolveSourcePath(missing), missing);
+		await dirLink(outside, path.join(a, "Für später".normalize("NFD")));
+		assert.throws(() => resolveSourcePath(path.join(a, "Für später".normalize("NFC"), "secret.txt")), boundary);
+		await fs.rm(path.join(a, "Für später".normalize("NFD")));
+	});
 	it("isWithin is segment-aware, including ordinary ..prefix names", () => {
 		assert.ok(isWithin(path.join(a, "nested", "notes"), a));
 		assert.ok(isWithin(path.join(a, "..notes", "notes"), a));

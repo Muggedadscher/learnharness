@@ -56,6 +56,17 @@ export function isWithin(absolute: string, root: string, ignoreCase = false): bo
 	return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 }
 
+/** An accented name can be stored composed or decomposed. macOS opens either
+ * spelling, Linux only the stored one, so a path from a chat written on a Mac
+ * (or typed by a model) can miss a file that is there. Null: no such entry. */
+function storedSpelling(directory: string, name: string): string | null {
+	if (!/[^\x00-\x7f]/.test(name)) return null;
+	const wanted = name.normalize("NFC");
+	let entries: string[];
+	try { entries = fs.readdirSync(/* turbopackIgnore: true */ directory); } catch { return null; }
+	return entries.find((entry) => entry !== name && entry.normalize("NFC") === wanted) ?? null;
+}
+
 /** The accepted strict canonical resolver, including missing descendants.
  * Loops/permissions must not turn a source into an unchecked lexical path. */
 export function realSourcePath(absolute: string): string {
@@ -64,7 +75,12 @@ export function realSourcePath(absolute: string): string {
 		const code = (error as NodeJS.ErrnoException).code;
 		if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
 		const parent = path.dirname(absolute);
-		return parent === absolute ? absolute : path.join(/* turbopackIgnore: true */ realSourcePath(parent), path.basename(absolute));
+		if (parent === absolute) return absolute;
+		const realParent = realSourcePath(parent);
+		const name = path.basename(absolute);
+		const entry = path.join(/* turbopackIgnore: true */ realParent, storedSpelling(realParent, name) ?? name);
+		// Another spelling of the name or of its folder can turn out to exist.
+		return entry !== absolute && fs.existsSync(/* turbopackIgnore: true */ entry) ? fs.realpathSync.native(/* turbopackIgnore: true */ entry) : entry;
 	}
 }
 

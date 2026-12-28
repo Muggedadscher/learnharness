@@ -294,9 +294,10 @@ export function globToRegex(glob: string): RegExp {
  * because it terminates block comments).
  */
 export function matchGlob(relativePath: string, pattern: string): boolean {
-	const posix = relativePath.split(path.sep).join("/");
+	// Accents match in either Unicode spelling, as storedSpelling does for paths.
+	const posix = relativePath.split(path.sep).join("/").normalize("NFC");
 	const basename = posix.split("/").pop() ?? posix;
-	for (const alt of expandBraces(pattern)) {
+	for (const alt of expandBraces(pattern.normalize("NFC"))) {
 		if (!alt.includes("/")) {
 			if (globToRegex(alt).test(basename)) return true;
 		} else {

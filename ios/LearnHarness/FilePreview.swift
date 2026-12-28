@@ -4,7 +4,7 @@ import QuickLook
 /// Kinds without a preview go straight to the share sheet. The copy is
 /// deleted when the screen closes.
 @MainActor
-final class FilePreview: NSObject, QLPreviewControllerDataSource, QLPreviewControllerDelegate {
+final class FilePreview: NSObject, QLPreviewControllerDataSource, @preconcurrency QLPreviewControllerDelegate {
 	private let file: URL
 	init(file: URL) { self.file = file }
 

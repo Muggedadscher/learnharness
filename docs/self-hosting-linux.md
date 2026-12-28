@@ -77,7 +77,7 @@ A `settings.json` and a `themes` folder in `/etc/learnharness/new-account`, copi
 
 ## Mac
 
-The desktop app of this source tree connects with **Connect to Server…** in the app menu. To build it with your own Apple Development certificate (after `npm ci`):
+The desktop app of this source tree connects with **Connect to Server…** in the app menu. To build it with your own Apple Development certificate (after `npm ci && npm run plugins:setup`):
 
 ```bash
 npm run build && node scripts/build-server.mjs

@@ -10,7 +10,7 @@ phone, Mac ── HTTPS proxy ── gateway :3000 ──┬─ learnharness@a�
 - The **gateway** ([`gateway/`](../gateway/)) is the only open port. It keeps accounts and signed-in devices, answers `/auth/*` and passes everything else to the signed-in account's instance.
 - An instance accepts only requests that carry its secret (`LH_GATEWAY_SECRET`), for pages and API alike. Other processes on the server cannot read it over the loopback interface.
 - The gateway has no root rights. A polkit rule lets it start and stop account instances and nothing else.
-- Community plugins are off (`LH_COMMUNITY_PLUGINS=0`), because they are code that runs on the server.
+- Community plugins are off (`LH_COMMUNITY_PLUGINS=0`), because they are code that runs on the server. If every account is yours, you can turn them on: `systemctl edit learnharness@.service`, add `[Service]` and `Environment=LH_COMMUNITY_PLUGINS=1`, then `systemctl restart 'learnharness@*'`.
 
 ## Install
 

@@ -36,7 +36,7 @@ const { desktopAPIHeaders } = require("./desktop-api.cjs");
 const { repointDesktopEntries } = require("./desktop-entry.cjs");
 const { registerUIPreferences } = require("./ui-preferences.cjs");
 const { openWebSubscriptionBrowser } = require("./web-subscription-browser.cjs");
-const { readServer, saveServer, askForServer, reachServer } = require("./server-connection.cjs");
+const { isStudyFile, STUDY_FILE_WINDOW, readServer, saveServer, askForServer, reachServer } = require("./server-connection.cjs");
 const { randomBytes } = require("node:crypto");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
@@ -427,7 +427,14 @@ function createWindow(url, beforeLoad) {
 			openExternalLink(target);
 		}
 	});
+	win.webContents.on("did-create-window", (child) => {
+		child.webContents.on("will-navigate", (event, target) => { if (!isStudyFile(target, remoteServer)) event.preventDefault(); });
+		child.webContents.setWindowOpenHandler(({ url: target }) => { openExternalLink(target); return { action: "deny" }; });
+	});
 	win.webContents.setWindowOpenHandler(({ url: target }) => {
+		// A study file needs this app's sign-in, which the browser does not have.
+		// The server sends only types that run nothing (src/server/files.ts).
+		if (remoteServer && isStudyFile(target, remoteServer)) return { action: "allow", overrideBrowserWindowOptions: STUDY_FILE_WINDOW };
 		openExternalLink(target);
 		return { action: "deny" };
 	});

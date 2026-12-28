@@ -35,6 +35,16 @@ function saveServer(profile, origin) {
 	replaceWithOwnedTemp(connectionFile(profile), (fd) => fs.writeSync(fd, record));
 }
 
+/** Exactly the server's own file route; nothing else may open a window. */
+function isStudyFile(target, server) {
+	try { const url = new URL(target); return url.origin === server && url.pathname === "/api/files/content"; }
+	catch { return false; }
+}
+const STUDY_FILE_WINDOW = {
+	width: 1000, height: 800, titleBarStyle: "default",
+	webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, plugins: true, preload: undefined, additionalArguments: [] },
+};
+
 /** The address form. Resolves true once a new address is saved. */
 function askForServer({ BrowserWindow, profile, parent }) {
 	return new Promise((resolve) => {
@@ -79,4 +89,4 @@ async function reachServer(url, { dialog, signal, askServer, parent, wait = wait
 	}
 }
 
-module.exports = { serverOrigin, readServer, saveServer, askForServer, reachServer };
+module.exports = { isStudyFile, STUDY_FILE_WINDOW, serverOrigin, readServer, saveServer, askForServer, reachServer };

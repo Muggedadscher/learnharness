@@ -9,6 +9,7 @@ import { runInNewContext } from "node:vm";
 const require = createRequire(import.meta.url);
 type Outcome = "ready" | "changed" | "quit";
 const connection = require("../electron/server-connection.cjs") as {
+	isStudyFile(target: string, server: string): boolean;
 	serverOrigin(input: unknown): string;
 	readServer(profile: string): string | null;
 	saveServer(profile: string, origin: string | null): void;
@@ -84,4 +85,10 @@ describe("preload on a shared server", () => {
 		assert.equal(bridge.subscriptionTransport, "web");
 		assert.equal(bridge.platform, "darwin");
 	});
+});
+
+it("only the shared server's own file route may open a window in the app", () => {
+	const server = "https://learn.example";
+	assert.equal(connection.isStudyFile(`${server}/api/files/content?path=a.pdf`, server), true);
+	for (const other of ["https://evil.example/api/files/content", "http://learn.example/api/files/content", `${server}/`, `${server}/api/files/content/x`, `${server}/api/files/../chats`, "javascript:alert(1)", ""]) assert.equal(connection.isStudyFile(other, server), false, other);
 });

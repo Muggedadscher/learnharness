@@ -23,5 +23,10 @@ xcodebuild -project ios/LearnHarness.xcodeproj -scheme LearnHarness \
   -destination 'platform=iOS Simulator,name=iPhone 17' test
 ```
 
-The server address is asked for on first launch and can be changed later under
-Settings > Apps > LearnHarness.
+The server address is asked for on first launch, unless `Local.xcconfig` names
+it (`LH_SERVER`). It can be changed later under Settings > Apps > LearnHarness.
+The app's own screens follow the theme last used on the iPhone (`Look.swift`).
+
+`LearnHarness/Fonts` holds the fonts of `gateway/fonts` as plain TrueType files
+in the weights needed here, because iOS loads no WOFF2 for apps. The licences
+are the same (`gateway/fonts/README.md`).

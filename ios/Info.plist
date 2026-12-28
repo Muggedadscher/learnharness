@@ -12,6 +12,15 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>LHServer</key>
+	<string>$(LH_SERVER)</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>cmunbx.ttf</string>
+		<string>LHMono-Regular.ttf</string>
+		<string>LHMono-Medium.ttf</string>
+		<string>LHProse-Regular.ttf</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict/>
 	<key>NSLocalNetworkUsageDescription</key>

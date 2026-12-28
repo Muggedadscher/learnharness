@@ -10,6 +10,7 @@ final class Browser: NSObject {
 	private(set) var problem: String?
 	private(set) var loading = true
 	private(set) var upload: StudyUpload?
+	@ObservationIgnored var pageLoaded: () -> Void = {}
 	@ObservationIgnored private var incoming: [URL] = []
 	@ObservationIgnored private var asking = false
 	/// Connecting OpenCloud: its sign-in page, once the server has sent us there.
@@ -34,7 +35,7 @@ final class Browser: NSObject {
 		webView.uiDelegate = self
 		webView.allowsBackForwardNavigationGestures = true
 		webView.isOpaque = false
-		webView.backgroundColor = .systemBackground
+		webView.backgroundColor = .clear
 		// The page draws up to the screen edges and scrolls inside itself.
 		webView.scrollView.contentInsetAdjustmentBehavior = .never
 		webView.scrollView.bounces = false
@@ -98,8 +99,7 @@ final class Browser: NSObject {
 			} catch {
 				self.upload = nil
 				asking = true
-				ask("“\(file.lastPathComponent)” was not uploaded", error.localizedDescription, actions: [("Discard", .cancel), ("Try Again", .default)]) { [weak self] choice in
-					guard let self else { return }
+				ask("“\(file.lastPathComponent)” was not uploaded", error.localizedDescription, actions: [("Discard", .cancel), ("Try Again", .default)]) { [self] choice in
 					asking = false
 					if choice == 1 { send(file, to: folder) } else { finish(file) }
 				}
@@ -173,7 +173,10 @@ extension Browser: WKNavigationDelegate {
 		problem = nil
 		loading = false
 	}
-	func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { handleNextFile() }
+	func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+		pageLoaded()
+		handleNextFile()
+	}
 	func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(error) }
 	func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(error) }
 	/// iOS reclaims the page's process in the background.
@@ -244,34 +247,32 @@ extension Browser: WKDownloadDelegate {
 
 struct BrowserView: View {
 	let browser: Browser
+	let look: Look
 	let changeServer: () -> Void
 
 	var body: some View {
 		ZStack {
-			Color(.systemBackground).ignoresSafeArea()
+			look.background.ignoresSafeArea()
 			// The page itself makes room for the notch and the keyboard.
 			WebViewHost(browser: browser).ignoresSafeArea().opacity(browser.problem == nil ? 1 : 0)
 			if let problem = browser.problem {
-				ContentUnavailableView {
-					Label("Can't reach the server", systemImage: "wifi.exclamationmark")
-				} description: {
-					Text(problem)
-				} actions: {
-					Button("Try Again", action: browser.retry).buttonStyle(.borderedProminent)
-					Button("Change Server", action: changeServer)
+				Screen(look: look, title: "Can't reach the server", text: problem) {
+					VStack(spacing: 12) {
+						Button("Try again", action: browser.retry).buttonStyle(LookButton(look: look, primary: true))
+						Button("Change server", action: changeServer).buttonStyle(LookButton(look: look))
+					}
 				}
 			} else if browser.loading {
-				ProgressView()
+				ProgressView().tint(look.muted)
 			}
 			if let upload = browser.upload {
 				VStack(spacing: 12) {
-					Text(upload.file.lastPathComponent).font(.headline).lineLimit(2)
-					ProgressView(value: upload.progress)
-					Button("Cancel", role: .cancel, action: upload.cancel)
+					Text(upload.file.lastPathComponent).font(.lhProse).foregroundStyle(look.foreground).lineLimit(2)
+					ProgressView(value: upload.progress).tint(look.foreground)
+					Button("Cancel", role: .cancel, action: upload.cancel).buttonStyle(LookButton(look: look))
 				}
-				.padding(20)
-				.frame(maxWidth: 300)
-				.background(.regularMaterial, in: .rect(cornerRadius: 20))
+				.frame(maxWidth: 260)
+				.lookCard(look)
 			}
 		}
 	}

@@ -5,20 +5,22 @@
 	objectVersion = 77;
 	objects = {
 		A3E66519FF80ABE3DDBC91A2 /* icon.icon in Resources */ = {isa = PBXBuildFile; fileRef = BAEC6461B0D69DDE1B861AEF; };
+		5D1C0A7E93B24F6A8E0B7C31 /* cmunbx.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 5D1C0A7E93B24F6A8E0B7C32; };
 		431387EB7262E1CFC79B125E = {isa = PBXContainerItemProxy; containerPortal = 46F86FAA6BBF9AC94A7E4595; proxyType = 1; remoteGlobalIDString = D2A57DC1D883FD21FB995169; remoteInfo = LearnHarness; };
 		2254342BECCEAFBD04538E0A = {isa = PBXTargetDependency; target = D2A57DC1D883FD21FB995169; targetProxy = 431387EB7262E1CFC79B125E; };
 		7F6D01D6546BCD07518D8398 /* LearnHarness.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = LearnHarness.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		09AA28E517AB2DCAB26D8A4E /* LearnHarnessTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LearnHarnessTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		BAEC6461B0D69DDE1B861AEF /* icon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; name = icon.icon; path = ../build/icon.icon; sourceTree = SOURCE_ROOT; };
+		5D1C0A7E93B24F6A8E0B7C32 /* cmunbx.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = cmunbx.ttf; path = ../public/fonts/cmunbx.ttf; sourceTree = SOURCE_ROOT; };
 		06CF9B5775BCF621072FED01 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
 		707A1B8AA6F495C9BF6658C2 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		00F552E953E05BE097574059 /* LearnHarness */ = {isa = PBXFileSystemSynchronizedRootGroup; path = LearnHarness; sourceTree = "<group>"; };
 		ECF065C8892CC8867360EFB5 /* LearnHarnessTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = LearnHarnessTests; sourceTree = "<group>"; };
 		86024CAD1E83101D97359D73 /* Products */ = {isa = PBXGroup; children = (7F6D01D6546BCD07518D8398, 09AA28E517AB2DCAB26D8A4E, ); name = Products; sourceTree = "<group>"; };
-		FAD58DE7366495DB4650CFEF = {isa = PBXGroup; children = (00F552E953E05BE097574059, ECF065C8892CC8867360EFB5, BAEC6461B0D69DDE1B861AEF, 707A1B8AA6F495C9BF6658C2, 06CF9B5775BCF621072FED01, 86024CAD1E83101D97359D73, ); sourceTree = "<group>"; };
+		FAD58DE7366495DB4650CFEF = {isa = PBXGroup; children = (00F552E953E05BE097574059, ECF065C8892CC8867360EFB5, BAEC6461B0D69DDE1B861AEF, 5D1C0A7E93B24F6A8E0B7C32, 707A1B8AA6F495C9BF6658C2, 06CF9B5775BCF621072FED01, 86024CAD1E83101D97359D73, ); sourceTree = "<group>"; };
 		DA10D9DD089DF2AFEBC5ED5A /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		0248D6DB510EB0F7E9C05175 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
-		82A968CB662751220D4DFE2D /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A3E66519FF80ABE3DDBC91A2, ); runOnlyForDeploymentPostprocessing = 0; };
+		82A968CB662751220D4DFE2D /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A3E66519FF80ABE3DDBC91A2, 5D1C0A7E93B24F6A8E0B7C31, ); runOnlyForDeploymentPostprocessing = 0; };
 		8F11E0AE1293B031D2165BF2 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		DF4C4AD544E90164AB8FCC3D /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		887D9852F7F2A508189160F7 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };

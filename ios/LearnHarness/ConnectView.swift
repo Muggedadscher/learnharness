@@ -6,38 +6,59 @@ struct ConnectView: View {
 	@State private var problem: String?
 	@State private var checking = false
 
+	@FocusState private var typing: Bool
+
+	private var look: Look { model.look }
+	private var isEmpty: Bool { input.trimmingCharacters(in: .whitespaces).isEmpty }
+
 	var body: some View {
-		NavigationStack {
-			Form {
-				Section {
-					TextField("learn.example.org", text: $input)
-						.keyboardType(.URL)
-						.textContentType(.URL)
-						.textInputAutocapitalization(.never)
-						.autocorrectionDisabled()
-						.submitLabel(.go)
-						.onSubmit(connect)
-				} header: {
-					Text("Server address")
-				} footer: {
-					if let problem { Text(problem).foregroundStyle(.red) }
+		Screen(look: look, title: "LearnHarness", text: "Connect to your server.") {
+			VStack(alignment: .leading, spacing: 0) {
+				if let problem {
+					Text(problem).font(.lhNote).foregroundStyle(look.error)
+						.multilineTextAlignment(.leading)
+						.padding(.horizontal, 12).padding(.vertical, 8)
+						.frame(maxWidth: .infinity, alignment: .leading)
+						.overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(look.error.opacity(0.4)) }
+						.padding(.bottom, 16)
 				}
+				Text("SERVER ADDRESS").font(.lhLabel).tracking(1.1).foregroundStyle(look.muted)
+					.accessibilityHidden(true)
+				TextField("", text: $input, prompt: Text("learn.example.org").foregroundStyle(look.muted.opacity(0.6)))
+					.accessibilityLabel("Server address")
+					.font(.lhProse).foregroundStyle(look.foreground).tint(look.foreground)
+					.multilineTextAlignment(.leading)
+					.keyboardType(.URL)
+					.textContentType(.URL)
+					.textInputAutocapitalization(.never)
+					.autocorrectionDisabled()
+					.submitLabel(.go)
+					.focused($typing)
+					.onSubmit(connect)
+					.padding(.horizontal, 12)
+					.frame(minHeight: 44)
+					.background(look.background, in: .rect(cornerRadius: 8))
+					.overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(typing ? look.muted : look.border) }
+					.background { if typing { RoundedRectangle(cornerRadius: 11).fill(look.muted.opacity(0.35)).padding(-3) } }
+					.contentShape(.rect)
+					.onTapGesture { typing = true }
+					.padding(.top, 6)
 				Button(action: connect) {
-					HStack {
-						Text("Connect")
-						if checking { Spacer(); ProgressView() }
-					}
+					if checking { ProgressView().tint(look.background) } else { Text("Connect") }
 				}
-				.disabled(checking || input.trimmingCharacters(in: .whitespaces).isEmpty)
+				.buttonStyle(LookButton(look: look, primary: true))
+				.disabled(checking || isEmpty)
+				.padding(.top, 20)
 			}
-			.navigationTitle("LearnHarness")
+			.lookCard(look)
 		}
 		.onAppear { input = model.input }
 	}
 
 	private func connect() {
-		guard !checking else { return }
+		guard !checking, !isEmpty else { return }
 		problem = nil
+		typing = false
 		checking = true
 		Task {
 			defer { checking = false }

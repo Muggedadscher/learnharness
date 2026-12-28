@@ -1,7 +1,11 @@
 // Your team and bundle identifier belong in Local.xcconfig, which git ignores:
 //   DEVELOPMENT_TEAM = ABCDE12345
 //   LH_BUNDLE_IDENTIFIER = org.example.learnharness
+//   LH_SERVER = learn.example.org
+// LH_SERVER is optional: the app then opens this server right away. A scheme
+// is not needed; if you write one, note that // starts a comment here.
 LH_BUNDLE_IDENTIFIER = com.example.learnharness
+LH_SERVER =
 #include? "Local.xcconfig"
 
 PRODUCT_BUNDLE_IDENTIFIER = $(LH_BUNDLE_IDENTIFIER)

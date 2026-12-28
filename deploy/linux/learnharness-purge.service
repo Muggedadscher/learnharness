@@ -1,0 +1,6 @@
+[Unit]
+Description=Delete data of LearnHarness accounts removed over 30 days ago
+
+[Service]
+Type=oneshot
+ExecStart=/opt/learnharness/current/deploy/purge-removed.sh

@@ -1,0 +1,6 @@
+[Unit]
+Description=Set the data of deleted LearnHarness account %i aside
+
+[Service]
+Type=oneshot
+ExecStart=/opt/learnharness/current/deploy/remove-account.sh %i

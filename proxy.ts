@@ -1,12 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { apiRequestRefusal } from "./src/server/desktop-access.ts";
+import { apiRequestRefusal, gatewayRefusal } from "./src/server/desktop-access.ts";
+
+/** Next also routes the percent-encoded spelling of a path. */
+function isAPI(pathname: string): boolean {
+	let decoded = pathname;
+	try { decoded = decodeURIComponent(pathname); } catch { return true; }
+	return /^\/+api(\/|$)/.test(decoded);
+}
 
 /** Protects API methods, including SSE and spending/settings routes. The
  * streamed document and upload routes enforce the identical request policy
  * inside their handlers, avoiding Next's silently truncated Proxy body clone.
+ * Pages are checked only for the sign-in gateway, when there is one.
  * No public callback or worker bypass: legitimate self-HTTP still needs the capability. */
 export function proxy(request: NextRequest) {
-	const refusal = apiRequestRefusal(request);
+	const api = isAPI(request.nextUrl.pathname);
+	const refusal = api ? apiRequestRefusal(request) : gatewayRefusal(request.headers);
 	if (refusal) {
 		return NextResponse.json(
 			{ error: refusal },
@@ -19,5 +28,6 @@ export function proxy(request: NextRequest) {
 export const config = {
 	// Keep /api itself covered; exempt only the exact streamed endpoints, not
 	// the documents subtree or other plugin routes. Must remain static literals.
-	matcher: ["/api", "/api/((?!plugins/[^/]+/documents/markdown/?$|uploads/?$).*)"],
+	// The last entry is every page; the built files hold no learning data.
+	matcher: ["/api", "/api/((?!plugins/[^/]+/documents/markdown/?$|uploads/?$).*)", "/((?!api/|api$|_next/static/).*)"],
 };

@@ -1,0 +1,298 @@
+/** The sign-in gateway over real sockets, with small stand-ins for each account's LearnHarness. */
+import assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as http from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import * as path from "node:path";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import type { Instances } from "../gateway/instances.ts";
+import { clientAddress, LoginLimiter } from "../gateway/rate-limit.ts";
+import { createGateway, safeNext, type GatewayOptions } from "../gateway/server.ts";
+import { Store, type Account } from "../gateway/store.ts";
+
+const PASSWORD = "richtig-langes-passwort";
+interface Answer { status: number; headers: http.IncomingHttpHeaders; body: string; cookie?: string }
+
+const cleanups: (() => void | Promise<void>)[] = [];
+afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
+
+const listen = async (server: http.Server, port = 0) => {
+	await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(port, "127.0.0.1", resolve); });
+	cleanups.push(() => new Promise<void>((resolve) => { server.close(() => resolve()); server.closeAllConnections(); }));
+	return (server.address() as AddressInfo).port;
+};
+
+/** One fake LearnHarness: it says whose it is and what it received. */
+async function backend(account: Account) {
+	const server = http.createServer((request, response) => {
+		if (request.url === "/api/events") {
+			response.writeHead(200, { "Content-Type": "text/event-stream" });
+			response.write(": open\n\n");
+			return;
+		}
+		const chunks: Buffer[] = [];
+		request.on("data", (chunk: Buffer) => chunks.push(chunk)).on("end", () => {
+			response.writeHead(200, { "Content-Type": "application/json", Connection: "x-private", "x-private": "1" });
+			response.end(JSON.stringify({ owner: account.name, url: request.url, headers: request.headers, bytes: Buffer.concat(chunks).length }));
+		});
+	});
+	await listen(server, account.port);
+	return server;
+}
+
+function setup(options: Partial<GatewayOptions> = {}) {
+	const directory = fs.mkdtempSync(path.join(tmpdir(), "lh-gateway-"));
+	cleanups.push(() => fs.rmSync(directory, { recursive: true, force: true }));
+	const calls: string[] = [];
+	const instances: Instances = {
+		start: async (account) => { calls.push(`start ${account.name}`); },
+		stop: async (account) => { calls.push(`stop ${account.name}`); },
+		remove: async (account) => { calls.push(`remove ${account.name}`); },
+	};
+	const store = new Store(directory);
+	return { directory, calls, store, server: createGateway({ store, instances, log: () => {}, ...options }) };
+}
+
+describe("sign-in gateway", () => {
+	let port: number, store: Store, calls: string[], directory: string;
+	const call = (url: string, { method = "GET", headers = {}, form, body, cookie }: { method?: string; headers?: http.OutgoingHttpHeaders; form?: Record<string, string>; body?: Buffer; cookie?: string } = {}) =>
+		new Promise<Answer>((resolve, reject) => {
+			const payload = form ? Buffer.from(new URLSearchParams(form).toString()) : body;
+			const request = http.request({ host: "127.0.0.1", port, path: url, method, agent: false, headers: {
+				...(form ? { "Content-Type": "application/x-www-form-urlencoded", Origin: `http://127.0.0.1:${port}` } : {}),
+				...(payload ? { "Content-Length": payload.length } : {}), ...(cookie ? { Cookie: cookie } : {}), ...headers,
+			} }, (response) => {
+				const chunks: Buffer[] = [];
+				response.on("data", (chunk: Buffer) => chunks.push(chunk)).on("error", reject).on("end", () => resolve({
+					status: response.statusCode!, headers: response.headers, body: Buffer.concat(chunks).toString(), cookie: response.headers["set-cookie"]?.[0]?.split(";")[0],
+				}));
+			});
+			request.on("error", reject).end(payload);
+		});
+	const login = (name: string, extra: Parameters<typeof call>[1] = {}, password = PASSWORD) => call("/auth/login", { method: "POST", form: { name, password, ...extra.form }, cookie: extra.cookie, headers: extra.headers });
+	const post = (url: string, cookie: string | undefined, form: Record<string, string> = {}) => call(url, { method: "POST", cookie, form });
+	const page = { Accept: "text/html" };
+
+	async function boot(options: Partial<GatewayOptions> = {}) {
+		const made = setup(options);
+		({ store, calls, directory } = made);
+		port = await listen(made.server);
+	}
+	beforeEach(() => boot());
+
+	it("sets up exactly one first account, then closes setup", async () => {
+		assert.equal((await call("/auth/login")).headers.location, "/auth/setup");
+		assert.equal((await post("/auth/setup", undefined, { name: "Anna", password: "kurz" })).status, 400);
+		const [one, two] = await Promise.all(["Anna", "Ben"].map((name) => post("/auth/setup", undefined, { name, password: PASSWORD })));
+		assert.deepEqual([one!.status, two!.status].sort(), [303, 400], "two setups at once leave one account");
+		assert.equal(store.list().length, 1);
+		assert.equal(store.list()[0]!.admin, true);
+		assert.equal((await post("/auth/setup", undefined, { name: "Eve", password: PASSWORD })).headers.location, "/auth/login");
+		assert.equal(store.list().length, 1);
+		assert.equal(calls.length, 1);
+	});
+
+	it("refuses a damaged account file instead of reopening setup", () => {
+		fs.writeFileSync(path.join(directory, "accounts.json"), "{");
+		assert.throws(() => new Store(directory));
+		fs.writeFileSync(path.join(directory, "accounts.json"), "{}");
+		assert.throws(() => new Store(directory));
+	});
+
+	it("keeps no password or cookie in its files, and files private", async () => {
+		await store.create("Anna", PASSWORD, { first: true });
+		const cookie = (await login("anna")).cookie!;
+		for (const name of ["accounts.json", "sessions.json"]) {
+			const file = path.join(directory, name), text = fs.readFileSync(file, "utf8");
+			assert(!text.includes(PASSWORD) && !text.includes(cookie.split("=")[1]!), name);
+			assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+		}
+		assert(new Store(directory).session(cookie.split("=")[1]!), "a restart keeps people signed in");
+	});
+
+	it("lets nothing through without a sign-in", async () => {
+		const anna = await store.create("Anna", PASSWORD, { first: true });
+		await backend(anna);
+		for (const url of ["/api/chats", "/chat/chat_1", "/manifest.webmanifest", "/_next/static/x.js", "//api/chats"]) {
+			const answer = await call(url, { headers: { "x-learnharness-gateway": anna.secret } });
+			assert.equal(answer.status, 401, url);
+			assert(!answer.body.includes("owner"));
+		}
+		const redirect = await call("/chat/chat_1?prompt=a", { headers: page });
+		assert.equal(redirect.status, 303);
+		assert.equal(redirect.headers.location, "/auth/login?next=%2Fchat%2Fchat_1%3Fprompt%3Da");
+		assert.equal((await call("/api/chats", { cookie: "lh_session=falsch" })).status, 401);
+		assert.equal((await call("/apple-icon.png")).status, 200, "the Home Screen icon needs no sign-in");
+		assert.equal((await call("/auth/health")).status, 200);
+	});
+
+	it("sends each account only to its own LearnHarness and strips what the client claims", async () => {
+		const anna = await store.create("Anna", PASSWORD, { first: true }), ben = await store.create("Ben", PASSWORD);
+		await backend(anna); await backend(ben);
+		assert.notEqual(anna.port, ben.port);
+		for (const account of [anna, ben]) {
+			const cookie = (await login(account.name)).cookie!;
+			const answer = await call("/api/uploads?name=a.pdf", { method: "POST", body: Buffer.alloc(300_000, 1), cookie: `${cookie}; other=1`, headers: {
+				"x-learnharness-gateway": "gefälscht".normalize("NFKD").replace(/[^\x20-\x7e]/g, ""), "x-forwarded-proto": "https", "x-forwarded-for": "8.8.8.8",
+			} });
+			const seen = JSON.parse(answer.body) as { owner: string; url: string; bytes: number; headers: Record<string, string> };
+			assert.equal(seen.owner, account.name);
+			assert.equal(seen.url, "/api/uploads?name=a.pdf");
+			assert.equal(seen.bytes, 300_000);
+			assert.equal(seen.headers["x-learnharness-gateway"], account.secret);
+			assert.equal(seen.headers.cookie, "other=1", "the session cookie stays in the gateway");
+			assert.equal(seen.headers["x-forwarded-proto"], "http");
+			assert.equal(seen.headers["x-forwarded-for"], "127.0.0.1");
+			assert.equal(seen.headers.host, `127.0.0.1:${port}`);
+			assert.equal(answer.headers["x-private"], undefined);
+			assert.equal(answer.headers["x-accel-buffering"], "no");
+		}
+	});
+
+	it("rejects wrong sign-ins alike, and too many of them", async () => {
+		await store.create("Anna", PASSWORD, { first: true });
+		const wrong = await login("Anna", {}, "falsches-passwort"), unknown = await login("Niemand", {}, "falsches-passwort");
+		assert.equal(wrong.status, 401);
+		assert.equal(wrong.body.replace("Anna", ""), unknown.body.replace("Niemand", ""));
+		const rest = await Promise.all(Array.from({ length: 12 }, () => login("Anna", {}, "falsches-passwort")));
+		assert.equal(rest.filter((answer) => answer.status === 401).length, 8, "parallel guesses share the same ten");
+		const blocked = await login("Anna");
+		assert.equal(blocked.status, 429);
+		assert(Number(blocked.headers["retry-after"]) > 800);
+	});
+
+	it("refuses forms from other sites", async () => {
+		await store.create("Anna", PASSWORD, { first: true });
+		for (const headers of [{ Origin: "https://evil.example" }, { Origin: "null" }, { "Sec-Fetch-Site": "cross-site" }, { "Sec-Fetch-Site": "same-site" }]) {
+			assert.equal((await login("Anna", { headers })).status, 403, JSON.stringify(headers));
+		}
+		const cookie = (await login("Anna")).cookie;
+		const answer = await call("/auth/logout-all", { method: "POST", cookie, body: Buffer.from(""), headers: { "Content-Type": "application/x-www-form-urlencoded" } });
+		assert.equal(answer.status, 403, "no origin at all");
+	});
+
+	it("switches among accounts proved on this device, and only those", async () => {
+		const anna = await store.create("Anna", PASSWORD, { first: true }), ben = await store.create("Ben", PASSWORD), eve = await store.create("Eve", PASSWORD);
+		const first = (await login("Anna")).cookie!;
+		assert.equal((await post("/auth/switch", first, { account: ben.id })).status, 400);
+		const both = (await login("Ben", { cookie: first, form: { add: "1" } })).cookie!;
+		assert.notEqual(both, first);
+		assert.equal((await call("/auth/me", { cookie: first })).status, 401, "the old cookie ends");
+		assert.equal(JSON.parse((await call("/auth/me", { cookie: both })).body).id, ben.id);
+		assert.equal((await post("/auth/switch", both, { account: anna.id })).status, 303);
+		assert.equal(JSON.parse((await call("/auth/me", { cookie: both })).body).id, anna.id);
+		assert.equal((await post("/auth/switch", both, { account: eve.id })).status, 400);
+	});
+
+	it("ends open streams on switch, sign-out, lock and password change", async () => {
+		const anna = await store.create("Anna", PASSWORD, { first: true }), ben = await store.create("Ben", PASSWORD);
+		await backend(anna); await backend(ben);
+		const stream = (cookie: string) => new Promise<{ ended: Promise<void> }>((resolve, reject) => {
+			http.get({ host: "127.0.0.1", port, path: "/api/events", agent: false, headers: { Cookie: cookie } }, (response) => {
+				const ended = new Promise<void>((done) => { response.on("close", done); response.on("error", () => {}); });
+				response.once("data", () => resolve({ ended }));
+			}).on("error", reject);
+		});
+		const admin = (await login("Anna")).cookie!;
+		const benCookie = (await login("Ben")).cookie!;
+		let open = await stream(benCookie);
+		await post("/auth/accounts/lock", admin, { account: ben.id });
+		await open.ended;
+		assert.equal((await call("/api/chats", { cookie: benCookie })).status, 401);
+		assert.equal((await login("Ben")).status, 401, "a locked account cannot sign in");
+		await post("/auth/accounts/unlock", admin, { account: ben.id });
+		const again = (await login("Ben")).cookie!;
+		open = await stream(again);
+		const other = await stream(admin);
+		await post("/auth/logout", again);
+		await open.ended;
+		const second = (await login("Anna")).cookie!;
+		assert.equal((await post("/auth/password", second, { current: PASSWORD, password: "ein-ganz-neues" })).status, 200);
+		await other.ended;
+		assert.equal((await call("/api/chats", { cookie: admin })).status, 401);
+		assert.equal((await call("/api/chats", { cookie: second })).status, 200, "this device stays signed in");
+	});
+
+	it("manages accounts only as admin, with the own password for lasting steps", async () => {
+		const anna = await store.create("Anna", PASSWORD, { first: true }), ben = await store.create("Ben", PASSWORD);
+		const user = (await login("Ben")).cookie, admin = (await login("Anna")).cookie;
+		for (const [url, form] of [["/auth/accounts", { name: "Eve", password: PASSWORD }], ["/auth/accounts/lock", { account: anna.id }], ["/auth/accounts/delete", { account: anna.id, current: PASSWORD }], ["/auth/accounts/reset", { account: anna.id, current: PASSWORD, password: PASSWORD }]] as const) {
+			assert.equal((await post(url, user, form)).status, 403, url);
+		}
+		assert(!(await call("/auth/", { cookie: user })).body.includes("Konten verwalten"));
+		assert.equal((await post("/auth/accounts", admin, { name: " ANNA ", password: PASSWORD })).status, 400, "names are unique");
+		assert.equal((await post("/auth/accounts/lock", admin, { account: anna.id })).status, 400, "never lock yourself out");
+		assert.equal((await post("/auth/accounts/delete", admin, { account: ben.id, current: "falsches-passwort" })).status, 400);
+		assert(store.get(ben.id));
+		assert.equal((await post("/auth/accounts/delete", admin, { account: ben.id, current: PASSWORD })).status, 200);
+		assert.equal(store.get(ben.id), undefined);
+		assert.deepEqual(calls, ["remove Ben"]);
+		assert.equal((await call("/auth/me", { cookie: user })).status, 401);
+	});
+
+	it("keeps an account whose data could not be set aside, locked for a retry", async () => {
+		await boot({ instances: { start: async () => {}, stop: async () => {}, remove: async () => { throw new Error("busy"); } } });
+		await store.create("Anna", PASSWORD, { first: true });
+		const ben = await store.create("Ben", PASSWORD), admin = (await login("Anna")).cookie;
+		assert.equal((await post("/auth/accounts/delete", admin, { account: ben.id, current: PASSWORD })).status, 400);
+		assert.equal(store.get(ben.id)?.locked, true);
+	});
+
+	it("escapes names and never redirects to another site", async () => {
+		const wrong = await login("<script>\"'&", {}, "falsches-passwort");
+		assert(!wrong.body.includes("<script>"));
+		for (const bad of [null, "", "//evil.example", "/\\evil.example", "https://evil.example", "/auth/logout", "/\t/evil.example", "javascript:alert(1)"]) assert.equal(safeNext(bad), "/", String(bad));
+		assert.equal(safeNext("/chat/chat_1?x=1"), "/chat/chat_1?x=1");
+	});
+
+	it("shows a starting page and starts a stopped instance once", async () => {
+		await store.create("Anna", PASSWORD, { first: true });
+		const cookie = (await login("Anna")).cookie;
+		const answers = await Promise.all([call("/", { cookie, headers: page }), call("/api/chats", { cookie })]);
+		assert.deepEqual(answers.map((answer) => answer.status), [503, 503]);
+		assert(answers[0]!.body.includes("startet"));
+		assert.equal(JSON.parse(answers[1]!.body).error.includes("starting"), true);
+		assert.deepEqual(calls, ["start Anna"]);
+	});
+
+	it("behind a trusted HTTPS proxy: secure cookie, real address, and no plain HTTP if so configured", async () => {
+		await boot({ trustedProxies: new Set(["127.0.0.1"]), httpsOnly: true });
+		const anna = await store.create("Anna", PASSWORD, { first: true });
+		await backend(anna);
+		assert.equal((await login("Anna")).status, 403);
+		const headers = { "X-Forwarded-Proto": "https", "X-Forwarded-For": "1.1.1.1, 203.0.113.7" };
+		const answer = await login("Anna", { headers });
+		assert.match(answer.headers["set-cookie"]![0]!, /^__Host-lh_session=\S+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=\d+; Secure$/);
+		const seen = JSON.parse((await call("/api/chats", { cookie: answer.cookie, headers })).body) as { headers: Record<string, string> };
+		assert.equal(seen.headers["x-forwarded-proto"], "https");
+		assert.equal(seen.headers["x-forwarded-for"], "203.0.113.7");
+		assert.equal((await call("/api/chats", { cookie: answer.cookie!.replace("__Host-", ""), headers })).status, 401);
+	});
+
+	it("offers setup only to the home network", async () => {
+		await boot({ trustedProxies: new Set(["127.0.0.1"]) });
+		assert.equal((await call("/auth/setup", { headers: { "X-Forwarded-For": "203.0.113.7" } })).status, 403);
+		assert.equal((await call("/auth/setup", { headers: { "X-Forwarded-For": "10.1.2.3" } })).status, 200);
+	});
+});
+
+describe("sign-in limits", () => {
+	const request = (peer: string, forwarded?: string) => ({ socket: { remoteAddress: peer }, headers: forwarded ? { "x-forwarded-for": forwarded } : {} }) as unknown as http.IncomingMessage;
+	it("believes X-Forwarded-For only from a trusted proxy, and only its own entry", () => {
+		const trusted = new Set(["10.0.0.2"]);
+		assert.equal(clientAddress(request("::ffff:10.0.0.9", "1.2.3.4"), trusted), "10.0.0.9");
+		assert.equal(clientAddress(request("::ffff:10.0.0.2", "1.2.3.4, 5.6.7.8"), trusted), "5.6.7.8");
+		assert.equal(clientAddress(request("10.0.0.2", "unsinn"), trusted), "10.0.0.2");
+	});
+	it("counts an IPv6 household once and forgets after the window", () => {
+		let now = 0;
+		const limiter = new LoginLimiter(() => now);
+		for (let i = 0; i < 10; i++) assert.equal(limiter.take(`2001:db8:0:1::${i.toString(16)}`), 0);
+		assert(limiter.take("2001:db8::1:aaaa:bbbb:cccc:dddd") > 0);
+		assert.equal(limiter.take("2001:db8:0:2::1"), 0);
+		now = 16 * 60 * 1000;
+		assert.equal(limiter.take("2001:db8:0:1::1"), 0);
+	});
+});
+

@@ -42,6 +42,12 @@ async function boundedBytes(fetcher: typeof fetch, url: string, limit: number, s
 	throw new Error("Too many release redirects");
 }
 
+/** A community plugin is code that runs on the server. An operator who shares
+ * one server between devices closes this door with LH_COMMUNITY_PLUGINS=0. */
+function refuseWhenClosed() {
+	if (process.env.LH_COMMUNITY_PLUGINS === "0") throw new PluginHostError(403, "Community plugins are turned off on this server.");
+}
+
 export function createCommunityPluginCatalog(deps: { fetch?: typeof fetch; getHost(): Promise<Host>; appVersion: string; coreIds: readonly string[] }) {
 	const fetcher = deps.fetch ?? fetch;
 	async function feed(signal: AbortSignal) {
@@ -137,6 +143,7 @@ export function createCommunityPluginCatalog(deps: { fetch?: typeof fetch; getHo
 			return json(view);
 		}),
 		stageUpdate: (id: string, request: Request) => handle(async () => {
+			refuseWhenClosed();
 			let selection: unknown;
 			try { selection = await request.json(); } catch { throw new PluginHostError(400, "Invalid update request"); }
 			const sha256 = selection && typeof selection === "object" ? Reflect.get(selection, "sha256") : undefined;
@@ -192,6 +199,7 @@ export function createCommunityPluginCatalog(deps: { fetch?: typeof fetch; getHo
 			} catch { throw new PluginHostError(404, "The plugin README image is unavailable."); }
 		}),
 		install: (id: string, request: Request) => handle(async () => {
+			refuseWhenClosed();
 			let selection: unknown;
 			try { selection = await request.json(); } catch { throw new PluginHostError(400, "Invalid install request"); }
 			const sha256 = selection && typeof selection === "object" ? Reflect.get(selection, "sha256") : undefined;

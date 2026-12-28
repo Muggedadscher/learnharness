@@ -1,0 +1,23 @@
+import * as path from "node:path";
+import { SystemdInstances } from "./instances.ts";
+import { createGateway } from "./server.ts";
+import { Store } from "./store.ts";
+
+const list = (value: string | undefined) => (value ?? "").split(",").map((entry) => entry.trim()).filter(Boolean);
+const directory = process.env.STATE_DIRECTORY;
+if (!directory) throw new Error("STATE_DIRECTORY is missing. Start the gateway through its systemd unit.");
+
+const store = new Store(directory);
+const instances = new SystemdInstances(path.join(directory, "instances"), list(process.env.LH_ALLOWED_HOSTS).join(","));
+const server = createGateway({
+	store, instances,
+	trustedProxies: new Set(list(process.env.LH_TRUSTED_PROXIES)),
+	httpsOnly: process.env.LH_HTTPS_ONLY === "1",
+});
+const port = Number(process.env.LH_GATEWAY_PORT ?? 3000);
+server.listen(port, process.env.LH_GATEWAY_HOST ?? "0.0.0.0", () => console.log(`gateway listening on ${port}, ${store.list().length} accounts`));
+
+for (const account of store.list()) {
+	if (!account.locked) instances.start(account).catch((error: Error) => console.error(`could not start instance ${account.id}: ${error.message}`));
+}
+for (const signal of ["SIGTERM", "SIGINT"] as const) process.once(signal, () => { server.close(); server.closeAllConnections(); });

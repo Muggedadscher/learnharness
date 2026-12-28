@@ -54,9 +54,23 @@ export function browserHostAllowed(host: string | null, env: Record<string, stri
 	return allowed.includes(hostname);
 }
 
+/** Behind a sign-in gateway (gateway/server.ts) this server holds one account's
+ * data and must answer the gateway only: any other local process could reach
+ * its loopback port. Unset means there is no gateway. Pages need this too,
+ * because a chat page is rendered with its transcript. */
+export function gatewayRefusal(headers: Headers, env: Record<string, string | undefined> = process.env): string | undefined {
+	const expected = env.LH_GATEWAY_SECRET;
+	if (expected === undefined) return;
+	const actual = Buffer.from(headers.get("x-learnharness-gateway") ?? "");
+	const wanted = Buffer.from(expected);
+	if (wanted.length < 64 || actual.length !== wanted.length || !timingSafeEqual(actual, wanted)) return "Open LearnHarness through its sign-in address.";
+}
+
 /** Shared by Proxy and the streamed document route that deliberately bypasses
  * Proxy's truncated body clone. Check before any route-specific work. */
 export function apiRequestRefusal(request: Request, env: Record<string, string | undefined> = process.env): string | undefined {
+	const refusal = gatewayRefusal(request.headers, env);
+	if (refusal) return refusal;
 	if (browserOnlyMode(env)) return browserAPIRefusal(request, env);
 	if (!desktopAPIAuthorized(request.headers, env)) return "Desktop API access requires the trusted LearnHarness window.";
 }

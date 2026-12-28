@@ -1,0 +1,25 @@
+[Unit]
+Description=LearnHarness sign-in gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=lh-gateway
+Group=lh-gateway
+StateDirectory=learnharness-gateway
+StateDirectoryMode=0700
+EnvironmentFile=/etc/learnharness/gateway.env
+ExecStart=/opt/learnharness/current/node/bin/node /opt/learnharness/current/gateway/main.ts
+Restart=always
+RestartSec=3
+UMask=0077
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

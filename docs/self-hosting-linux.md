@@ -1,0 +1,58 @@
+# LearnHarness on a Linux server with several accounts
+
+One server, reached by phone and computers over a browser or the desktop app (**Connect to Server…**). Every account has its own LearnHarness: its own process, Linux user, sessions, graph, settings and uploads.
+
+```
+phone, Mac ── HTTPS proxy ── gateway :3000 ──┬─ learnharness@a… 127.0.0.1:41000
+                             (sign-in)       └─ learnharness@a… 127.0.0.1:41001
+```
+
+- The **gateway** ([`gateway/`](../gateway/)) is the only open port. It keeps accounts and signed-in devices, answers `/auth/*` and passes everything else to the signed-in account's instance.
+- An instance accepts only requests that carry its secret (`LH_GATEWAY_SECRET`), for pages and API alike. Other processes on the server cannot read it over the loopback interface.
+- The gateway has no root rights. A polkit rule lets it start and stop account instances and nothing else.
+- Community plugins are off (`LH_COMMUNITY_PLUGINS=0`), because they are code that runs on the server.
+
+## Install
+
+Debian 13, x64. As root:
+
+1. Install `polkitd`, `chromium`, `curl`, `xz-utils` and [Claude Code from its stable apt channel](https://code.claude.com/docs/en/setup#install-with-linux-package-managers).
+2. Unpack a release and run its installer. It checks every file, starts the gateway, and goes back to the previous release if the gateway does not answer:
+
+   ```bash
+   sha256sum -c learnharness-*-linux-x64.tar.xz.sha256
+   tar xf learnharness-*-linux-x64.tar.xz
+   learnharness-*-linux-x64/deploy/install.sh
+   ```
+
+3. Open `http://SERVER:3000` in the home network and create the first account. It manages the others. Setup closes after that and is never offered to a public address.
+4. Claude: run `claude setup-token`, then `learnharness-claude-token` and paste the token. It belongs to one person's subscription and lasts one year. In LearnHarness, turn on **Settings → Providers → Claude Code**.
+
+Update: run the installer of a newer release. The one before it stays in `/opt/learnharness/releases`.
+
+## HTTPS
+
+Dictation and the clipboard need HTTPS. The proxy must pass the original `Host` and append to `X-Forwarded-For`, and set `X-Forwarded-Proto`. Then set in `/etc/learnharness/gateway.env`:
+
+| Setting | Value |
+| --- | --- |
+| `LH_ALLOWED_HOSTS` | The public name. |
+| `LH_TRUSTED_PROXIES` | The proxy's address. Only its forwarded headers count. |
+| `LH_HTTPS_ONLY` | `1` once the address works. |
+
+Restart with `systemctl restart learnharness-gateway 'learnharness@*'`. Streams need no proxy setting: the gateway sends `X-Accel-Buffering: no`.
+
+## Data
+
+| Path | Content |
+| --- | --- |
+| `/var/lib/learnharness/ACCOUNT/data` | Sessions, graph, settings, uploads |
+| `/var/lib/learnharness-gateway` | Accounts (scrypt hashes) and signed-in devices |
+| `/var/lib/learnharness-removed` | Deleted accounts, kept for 30 days |
+| `/etc/learnharness` | Gateway settings and the Claude token |
+
+Back up all four. If the only administrator forgets the password, nobody can reset it in the browser; restore `accounts.json` from a backup.
+
+## Build a release
+
+On Linux x64 with Node 26: `npm ci && npm run plugins:setup && npm run build && node scripts/build-server.mjs && scripts/package-linux.sh OUTPUT_DIR`.

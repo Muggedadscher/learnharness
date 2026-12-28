@@ -6,7 +6,7 @@ import { after, it } from "node:test";
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), "lh-server-defaults-"));
 process.env.LH_DATA_DIR = directory;
-const { SETTINGS_FILE } = await import("../config.ts");
+const { PATHS, SETTINGS_FILE } = await import("../config.ts");
 const { prepareNewAccount } = await import("../src/server/server-defaults.ts");
 const { readSettings, writeSettings } = await import("../src/store/settings.ts");
 const { CLAUDE_CODE_MODEL_ALIASES } = await import("../src/core/contracts/claude-code.ts");
@@ -14,8 +14,10 @@ after(() => fs.rmSync(directory, { recursive: true, force: true }));
 
 it("turns Claude Code on for a new server account, once, and only with the owner's token", () => {
 	prepareNewAccount();
+	assert.equal(fs.existsSync(PATHS.uploads), false);
 	process.env.LH_GATEWAY_SECRET = "s";
 	prepareNewAccount();
+	assert(fs.existsSync(PATHS.uploads), "the agent finds every folder it may read");
 	assert.equal(fs.existsSync(SETTINGS_FILE), false, "neither the desktop app nor a server without a token");
 	process.env.CLAUDE_CODE_OAUTH_TOKEN = "t";
 	prepareNewAccount();

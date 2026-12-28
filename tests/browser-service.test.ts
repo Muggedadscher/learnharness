@@ -8,7 +8,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { browserServiceSpawnEnv, parseBrowserServiceLine } from "../src/agent/subagents/headless.ts";
+import { browserServiceBinary, browserServiceSpawnEnv, parseBrowserServiceLine } from "../src/agent/subagents/headless.ts";
 
 describe("browser-service helper (pure halves)", () => {
 	it("parses the handshake line into a port", () => {
@@ -20,6 +20,16 @@ describe("browser-service helper (pure halves)", () => {
 		assert.equal(parseBrowserServiceLine(""), null);
 		assert.equal(parseBrowserServiceLine("BROWSER_SERVICE_CDP 0"), null);
 		assert.equal(parseBrowserServiceLine("BROWSER_SERVICE_CDP 99999"), null);
+	});
+
+	it("leaves the electron package alone on a server", () => {
+		const saved = process.env.LH_GATEWAY_SECRET;
+		try {
+			process.env.LH_GATEWAY_SECRET = "s";
+			assert.equal(browserServiceBinary(), null);
+		} finally {
+			if (saved === undefined) delete process.env.LH_GATEWAY_SECRET; else process.env.LH_GATEWAY_SECRET = saved;
+		}
 	});
 
 	it("spawn env strips ELECTRON_RUN_AS_NODE — the helper must be a full app", () => {

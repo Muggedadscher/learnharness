@@ -162,9 +162,12 @@ export function browserServiceSpawnEnv(
 
 /** The helper binary: inside the packaged app the server runs under
  *  ELECTRON_RUN_AS_NODE so process.execPath IS the app binary; in dev
- *  (plain node) the electron package resolves to the dev binary path. */
+ *  (plain node) the electron package resolves to the dev binary path. A server
+ *  behind the gateway has no Electron, and asking the package would try to
+ *  download it: demos run in the system Chrome there. */
 export function browserServiceBinary(): string | null {
 	if (process.versions.electron) return process.execPath;
+	if (process.env.LH_GATEWAY_SECRET) return null;
 	try {
 		const req = createRequire(import.meta.url);
 		const p = req("electron") as unknown as string;

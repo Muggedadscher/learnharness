@@ -11,7 +11,11 @@ import { settingsStore } from "../store/settings.ts";
  * slot names a model. Only an account that never saved a setting gets this;
  * afterwards every choice is its own. */
 export function prepareNewAccount(): void {
-	if (!process.env.LH_GATEWAY_SECRET || fs.existsSync(SETTINGS_FILE)) return;
+	if (!process.env.LH_GATEWAY_SECRET) return;
+	// The agent may read this folder (LH_SOURCE_ROOTS). Until the first upload it
+	// would tell the learner that an allowed folder is missing.
+	fs.mkdirSync(PATHS.uploads, { recursive: true });
+	if (fs.existsSync(SETTINGS_FILE)) return;
 	const template = process.env.LH_NEW_ACCOUNT_DIR;
 	const settings = template && path.join(/* turbopackIgnore: true */ template, path.basename(SETTINGS_FILE));
 	if (settings && fs.existsSync(settings)) {

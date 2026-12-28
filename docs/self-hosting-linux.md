@@ -28,7 +28,7 @@ Debian 13, x64. As root:
 3. Open `http://SERVER:3000` in the home network and create the first account. It manages the others. Setup closes after that and is never offered to a public address.
 4. Claude: run `claude setup-token`, then `/usr/local/sbin/learnharness-claude-token` (`pct enter` leaves that folder out of the search path) and paste the token. It belongs to one person's subscription and lasts one year. In LearnHarness, turn on **Settings → Providers → Claude Code**.
 
-Update: `learnharness-update REPOSITORY COMMIT`. The release before it stays in `/opt/learnharness/releases`.
+Update: `/usr/local/sbin/learnharness-update REPOSITORY COMMIT`. The release before it stays in `/opt/learnharness/releases`.
 
 ## HTTPS
 
@@ -81,7 +81,7 @@ Close the app and pack the content of its `data` folder (macOS: `~/Library/Appli
 COPYFILE_DISABLE=1 tar -czf learnharness-data.tar.gz -C "$HOME/Library/Application Support/LearnHarness/data" .
 ```
 
-On the server, `learnharness-import ACCOUNT_ID learnharness-data.tar.gz`. The app's folder is only read, and the account's earlier data stays beside the new data. Sessions, graph and settings move; provider keys do not. File paths in old sessions keep working where the study folder is mounted at the same path. The two copies do not follow each other: use one of them from then on.
+On the server, `/usr/local/sbin/learnharness-import ACCOUNT_ID learnharness-data.tar.gz`. The app's folder is only read, and the account's earlier data stays beside the new data. Sessions, graph and settings move; provider keys do not. File paths in old sessions keep working where the study folder is mounted at the same path. The two copies do not follow each other: use one of them from then on.
 
 ## Build a release
 

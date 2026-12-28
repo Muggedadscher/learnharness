@@ -1,7 +1,7 @@
-// The gateway may start and stop account instances, and nothing else.
+// The gateway may start, stop and restart account instances, and nothing else.
 polkit.addRule(function (action, subject) {
 	if (action.id !== "org.freedesktop.systemd1.manage-units" || subject.user !== "lh-gateway") return;
 	var unit = action.lookup("unit"), verb = action.lookup("verb");
-	if (/^learnharness@a[0-9a-f]{10}\.service$/.test(unit) && (verb === "start" || verb === "stop")) return polkit.Result.YES;
+	if (/^learnharness@a[0-9a-f]{10}\.service$/.test(unit) && ["start", "stop", "restart"].indexOf(verb) >= 0) return polkit.Result.YES;
 	if (/^learnharness-remove@a[0-9a-f]{10}\.service$/.test(unit) && verb === "start") return polkit.Result.YES;
 });

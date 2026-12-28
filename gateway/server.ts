@@ -8,6 +8,7 @@ import { AccountError, SESSION_TTL_MS, type Account, type Session, type Store } 
 import type { Instances } from "./instances.ts";
 import { accountPage, loginPage, messagePage, setupPage, startingPage } from "./pages.ts";
 import { clientAddress, LoginLimiter } from "./rate-limit.ts";
+import { answerStudyFiles, studyFileRoute } from "./study-files.ts";
 
 export const GATEWAY_HEADER = "x-learnharness-gateway";
 const COOKIE = "lh_session";
@@ -28,6 +29,8 @@ export interface GatewayOptions {
 	trustedProxies?: ReadonlySet<string>;
 	/** Refuse plain HTTP once an HTTPS address exists. */
 	httpsOnly?: boolean;
+	/** The study folder's settings (LH_FILES_*) and LH_ALLOWED_HOSTS. */
+	files?: Record<string, string | undefined>;
 	log?: (message: string) => void;
 }
 
@@ -55,7 +58,7 @@ function withoutHopByHop(headers: http.IncomingHttpHeaders): http.OutgoingHttpHe
 	return Object.fromEntries(Object.entries(headers).filter(([name, value]) => value !== undefined && !HOP_BY_HOP.has(name) && !named.includes(name)));
 }
 
-export function createGateway({ store, instances, trustedProxies = new Set(), httpsOnly = false, log = console.log }: GatewayOptions): http.Server {
+export function createGateway({ store, instances, trustedProxies = new Set(), httpsOnly = false, files = {}, log = console.log }: GatewayOptions): http.Server {
 	const limiter = new LoginLimiter();
 	const live = new Map<http.ServerResponse, { token: string; account: string }>();
 	const startedAt = new Map<string, number>();
@@ -324,6 +327,12 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 			if (httpsOnly && !isHttps(request)) throw new HttpError(403, "Bitte die https-Adresse benutzen.");
 			if (url.pathname === "/auth" || url.pathname.startsWith("/auth/")) return await auth(request, response, url);
 			const current = signedIn(request);
+			const fileRoute = current && studyFileRoute(request.method, url.pathname, files);
+			if (current && fileRoute) {
+				live.set(response, { token: current.token, account: current.account.id });
+				response.on("close", () => live.delete(response));
+				return await answerStudyFiles(fileRoute, request, response, isHttps(request) ? "https" : "http", files);
+			}
 			if (current) return forward(request, response, current.account, current.token);
 			if (PUBLIC_FILES.has(url.pathname) && request.method === "GET") {
 				const any = store.list().find((account) => !account.locked);

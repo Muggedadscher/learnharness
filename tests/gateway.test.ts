@@ -6,6 +6,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { fakeOpenCloud } from "./fake-opencloud.ts";
 import type { Instances } from "../gateway/instances.ts";
 import { clientAddress, LoginLimiter } from "../gateway/rate-limit.ts";
 import { createGateway, safeNext, type GatewayOptions } from "../gateway/server.ts";
@@ -274,6 +275,40 @@ describe("sign-in gateway", () => {
 		await boot({ trustedProxies: new Set(["127.0.0.1"]) });
 		assert.equal((await call("/auth/setup", { headers: { "X-Forwarded-For": "203.0.113.7" } })).status, 403);
 		assert.equal((await call("/auth/setup", { headers: { "X-Forwarded-For": "10.1.2.3" } })).status, 200);
+	});
+
+	it("answers the study folder itself and never tells an account's LearnHarness the token", async () => {
+		const cloud = await listen(fakeOpenCloud());
+		const files = { LH_FILES_URL: `http://127.0.0.1:${cloud}`, LH_FILES_USER: "learner", LH_FILES_TOKEN: "token", LH_FILES_ROOT: "Study" };
+		await boot({ files });
+		const account = await store.create("Anna", PASSWORD, { first: true });
+		await backend(account);
+		const cookie = (await login("Anna")).cookie!;
+		const origin = { Origin: `http://127.0.0.1:${port}`, "Content-Type": "application/json" };
+		assert.equal((await fetch(`${files.LH_FILES_URL}/dav/spaces/a$b/Study`, { method: "MKCOL", headers: { Authorization: `Basic ${Buffer.from("learner:token").toString("base64")}` } })).status, 201);
+		assert.equal((await call("/api/files", {})).status, 401);
+		assert.deepEqual(JSON.parse((await call("/api/files?status", { cookie })).body), { configured: true });
+
+		const upload = await call("/api/files/content?path=&name=a.bin", { method: "POST", cookie, headers: origin, body: Buffer.alloc(300_000, 7) });
+		assert.deepEqual([upload.status, JSON.parse(upload.body).path], [200, "a.bin"]);
+		assert.deepEqual(JSON.parse((await call("/api/files", { cookie })).body).entries.map((entry: { name: string; size: number }) => [entry.name, entry.size]), [["a.bin", 300_000]]);
+		const part = await call("/api/files/content?path=a.bin", { cookie, headers: { Range: "bytes=0-9" } });
+		assert.deepEqual([part.status, part.body.length, part.headers["x-content-type-options"]], [206, 10, "nosniff"]);
+		const foreign = { method: "POST", cookie, headers: { ...origin, Origin: "http://evil.example" }, body: Buffer.from(JSON.stringify({ action: "delete", path: "a.bin" })) };
+		assert.equal((await call("/api/files", foreign)).status, 403);
+		assert.equal((await call("/api/files", { ...foreign, headers: origin })).status, 200);
+		assert.equal(JSON.parse((await call("/api/files/trash", { cookie })).body).items.length, 1);
+
+		// Everything else still goes to the account, without a trace of the token.
+		const seen = (await call("/api/chats", { cookie })).body;
+		assert.equal(JSON.parse(seen).owner, "Anna");
+		assert(!seen.includes("token"));
+	});
+
+	it("leaves study folder requests to the account when none is connected", async () => {
+		const account = await store.create("Anna", PASSWORD, { first: true });
+		await backend(account);
+		assert.equal(JSON.parse((await call("/api/files?status", { cookie: (await login("Anna")).cookie })).body).owner, "Anna");
 	});
 });
 

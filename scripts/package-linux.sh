@@ -14,7 +14,10 @@ stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
 mkdir -p "$stage/$name/node/bin" "$output"
 cp -a .next/standalone "$stage/$name/server"
-cp -a gateway "$stage/$name/gateway"
+# One file without dependencies; a source map would only repeat the repository.
+mkdir "$stage/$name/gateway"
+npx esbuild gateway/main.ts --bundle --platform=node --target=node26 --format=esm --legal-comments=inline \
+	--banner:js='import { createRequire } from "node:module"; const require = createRequire(import.meta.url);' --outfile="$stage/$name/gateway/main.js" --log-level=warning
 echo '{"type":"module"}' >"$stage/$name/gateway/package.json"
 cp -a deploy/linux "$stage/$name/deploy"
 cp "$(node -p process.execPath)" "$stage/$name/node/bin/node"

@@ -8,6 +8,10 @@
  * the trash. OpenCloud ignores If-None-Match on uploads, so the free name is
  * chosen here.
  *
+ * Behind the sign-in gateway, the gateway answers these requests itself
+ * (gateway/study-files.ts), so that no process with an agent in it ever holds
+ * the token. Without a gateway, the routes under app/api/files do.
+ *
  * Settings (environment, all or nothing):
  *   LH_FILES_URL    OpenCloud address
  *   LH_FILES_USER   user name, with LH_FILES_TOKEN, an app token of that user
@@ -31,6 +35,7 @@ class FilesError extends Error {
 }
 
 const METADATA_TIMEOUT_MS = 30_000;
+const MAX_CHANGE_BYTES = 64 * 1024;
 
 export function filesConfigured(env: Env = process.env): boolean {
 	return Boolean(env.LH_FILES_URL && env.LH_FILES_USER && env.LH_FILES_TOKEN && env.LH_FILES_ROOT);
@@ -171,11 +176,17 @@ const isoDate = (value: string | undefined) => {
 	return Number.isNaN(time) ? null : new Date(time).toISOString();
 };
 
-async function listFolder(config: Settings, path: string): Promise<StudyEntry[]> {
-	const items = await propfind(config, await davPath(config, path), "<d:getlastmodified/><oc:size/>");
+async function folderItems(config: Settings, path: string, properties: string): Promise<DavItem[]> {
+	const items = await propfind(config, await davPath(config, path), properties);
 	if (!items.some((item) => item.path === "" && item.folder)) throw new FilesError(400, "This is not a folder.");
+	return items.filter((item) => item.path);
+}
+
+const folderNames = async (config: Settings, path: string) => (await folderItems(config, path, "")).map((item) => item.path);
+
+async function listFolder(config: Settings, path: string): Promise<StudyEntry[]> {
 	// Names with a leading dot are system files (.DS_Store, .space).
-	return items.filter((item) => item.path && !item.path.startsWith(".")).map((item): StudyEntry => ({
+	return (await folderItems(config, path, "<d:getlastmodified/><oc:size/>")).filter((item) => !item.path.startsWith(".")).map((item): StudyEntry => ({
 		name: item.path, folder: item.folder, size: Number(item.properties.get("size")) || 0,
 		modified: isoDate(item.properties.get("getlastmodified")), ...(!item.ready ? { busy: true as const } : {}),
 	})).sort((a, b) => Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -193,12 +204,24 @@ async function studyTrash(config: Settings): Promise<TrashEntry[]> {
 	});
 }
 
-async function exists(config: Settings, path: string): Promise<boolean> {
-	const response = await send(config, await davPath(config, path), { method: "PROPFIND", headers: { Depth: "0" } });
-	await response.body?.cancel();
-	if (response.status === 404) return false;
-	if (response.status !== 207) await expect(response, [207]);
-	return true;
+const TAKEN = "This name is already taken in that folder.";
+/** Names being uploaded right now, so that two uploads cannot pick the same. */
+const uploading = new Set<string>();
+
+/** A Mac shows "Übung.pdf", its decomposed spelling and "übung.pdf" as one
+ * name, so its copy of the folder could not hold two of them. */
+const sameName = (name: string) => name.normalize("NFC").toLowerCase();
+
+/** The name as it is, or numbered if `folder` already has it. */
+async function freeName(config: Settings, folder: string, name: string): Promise<string> {
+	const names = new Set((await folderNames(config, folder)).map(sameName));
+	return numberedName(name, (candidate) => names.has(sameName(candidate)) || uploading.has(sameName(joinStudyPath(folder, candidate))));
+}
+
+/** `from` is the item itself: changing only its case is no conflict. */
+async function requireFree(config: Settings, path: string, from?: string): Promise<void> {
+	const folder = studyParent(path), wanted = sameName(studyName(path));
+	if ((await folderNames(config, folder)).some((name) => sameName(name) === wanted && joinStudyPath(folder, name) !== from)) throw new FilesError(409, TAKEN);
 }
 
 async function makeFolder(config: Settings, path: string, existing: "refuse" | "keep"): Promise<void> {
@@ -207,11 +230,10 @@ async function makeFolder(config: Settings, path: string, existing: "refuse" | "
 	await expect(response, [201], { 405: "This name is already taken.", 409: "The folder it belongs to no longer exists." });
 }
 
-const TAKEN = "This name is already taken in that folder.";
-
 async function move(config: Settings, from: string, to: string): Promise<void> {
 	if (to === from) return;
 	if (to.startsWith(`${from}/`)) throw new FilesError(400, "A folder cannot be moved into itself.");
+	await requireFree(config, to, from);
 	await expect(await send(config, await davPath(config, from), {
 		method: "MOVE", headers: { Overwrite: "F", Destination: config.origin + await davPath(config, to) },
 	}), [201, 204], { 409: "The target folder no longer exists.", 412: TAKEN });
@@ -223,8 +245,7 @@ async function restore(config: Settings, key: unknown): Promise<string> {
 	const parts = studyParent(entry.original).split("/").filter(Boolean);
 	for (let depth = 1; depth <= parts.length; depth++) await makeFolder(config, parts.slice(0, depth).join("/"), "keep");
 	const folder = parts.join("/");
-	const names = new Set((await listFolder(config, folder)).map((item) => item.name));
-	const target = joinStudyPath(folder, numberedName(studyName(entry.original), (name) => names.has(name)));
+	const target = joinStudyPath(folder, await freeName(config, folder, studyName(entry.original)));
 	await expect(await send(config, `/dav/spaces/trash-bin/${encoded(await spaceId(config))}/${encoded(key as string)}`, {
 		method: "MOVE", headers: { Overwrite: "F", Destination: config.origin + await davPath(config, target) },
 	}), [201, 204], { 409: "The former folder could not be created again.", 412: TAKEN });
@@ -235,6 +256,7 @@ async function change(config: Settings, body: Partial<Record<string, unknown>>):
 	switch (body.action as StudyChange["action"]) {
 		case "create-folder": {
 			const path = joinStudyPath(checkedPath(body.path), newName(body.name));
+			await requireFree(config, path);
 			await makeFolder(config, path, "refuse");
 			return path;
 		}
@@ -289,6 +311,7 @@ export function filesListResponse(request: Request, env: Env = process.env): Pro
 export function filesChangeResponse(request: Request, env: Env = process.env): Promise<Response> {
 	return answer(request, async () => {
 		const config = settings(env);
+		if (!(Number(request.headers.get("content-length") ?? NaN) <= MAX_CHANGE_BYTES)) throw new FilesError(413, "This request is too large.");
 		const body = await request.json().catch(() => null) as Partial<Record<string, unknown>> | null;
 		if (!body || typeof body !== "object") throw new FilesError(400, "Unknown action.");
 		return Response.json({ path: await change(config, body) }, { headers: HEADERS });
@@ -345,9 +368,6 @@ export async function filesContentResponse(request: Request, env: Env = process.
 	});
 }
 
-/** Names being uploaded right now, so that two uploads cannot pick the same. */
-const uploading = new Set<string>();
-
 /** POST /api/files/content?path=FOLDER&name=NAME: the raw body becomes a new file. */
 export async function filesUploadResponse(request: Request, env: Env = process.env): Promise<Response> {
 	const refusal = refused(request, env);
@@ -357,17 +377,16 @@ export async function filesUploadResponse(request: Request, env: Env = process.e
 		const wanted = uploadFileName(new URL(request.url).searchParams.get("name"));
 		const length = request.headers.get("content-length");
 		if (length === null) throw new FilesError(411, "The size of the file is missing.");
-		const names = new Set((await listFolder(config, folder)).map((item) => item.name));
-		const path = joinStudyPath(folder, numberedName(wanted, (name) => names.has(name) || uploading.has(joinStudyPath(folder, name))));
-		uploading.add(path);
+		const path = joinStudyPath(folder, await freeName(config, folder, wanted));
+		const reserved = sameName(path);
+		if (uploading.has(reserved)) throw new FilesError(409, TAKEN);
+		uploading.add(reserved);
 		try {
-			// A file with a hidden or differently composed name is not in the list.
-			if (await exists(config, path)) throw new FilesError(409, TAKEN);
 			await expect(await send(config, await davPath(config, path), {
 				method: "PUT", duplex: "half", signal: request.signal, headers: { "Content-Type": "application/octet-stream", "Content-Length": length },
 				body: length === "0" ? new Uint8Array() : request.body,
 			}), [201, 204], { 409: "The folder no longer exists." });
-		} finally { uploading.delete(path); }
+		} finally { uploading.delete(reserved); }
 		return Response.json({ path, mount: config.mount && joinStudyPath(config.mount, path) }, { headers: HEADERS });
 	});
 }

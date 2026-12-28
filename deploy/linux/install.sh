@@ -26,8 +26,13 @@ if [[ ! -e /etc/learnharness/gateway.env ]]; then
 	printf '%s\n' '# Names this server is opened by, comma-separated (IP addresses need no entry).' 'LH_ALLOWED_HOSTS=' \
 		'# Address of the HTTPS reverse proxy. Set LH_HTTPS_ONLY=1 once it works.' 'LH_TRUSTED_PROXIES=' 'LH_HTTPS_ONLY=0' >/etc/learnharness/gateway.env
 fi
-install -m 0644 "$target"/deploy/learnharness*.{service,timer} /etc/systemd/system/
-install -m 0644 "$target/deploy/50-learnharness.rules" /etc/polkit-1/rules.d/
+# Each release brings the units that fit it, also on the way back.
+install_units() {
+	install -m 0644 "$1"/deploy/learnharness*.{service,timer} /etc/systemd/system/
+	install -m 0644 "$1/deploy/50-learnharness.rules" /etc/polkit-1/rules.d/
+	systemctl daemon-reload
+}
+install_units "$target"
 install -m 0755 "$target/deploy/set-claude-token.sh" /usr/local/sbin/learnharness-claude-token
 install -m 0755 "$target/deploy/update-from-source.sh" /usr/local/sbin/learnharness-update
 install -m 0755 "$target/deploy/import-data.sh" /usr/local/sbin/learnharness-import
@@ -35,10 +40,8 @@ install -m 0755 "$target/deploy/import-data.sh" /usr/local/sbin/learnharness-imp
 previous=$(readlink "$root/current" || true)
 ln -sfn "releases/$version" "$root/current.new"
 mv -T -- "$root/current.new" "$root/current"
-systemctl daemon-reload
 systemctl enable --quiet learnharness-gateway.service learnharness-purge.timer
 systemctl start learnharness-purge.timer
-systemctl try-restart 'learnharness@*.service'
 systemctl restart learnharness-gateway.service
 
 healthy=0
@@ -51,12 +54,14 @@ if ((!healthy)); then
 	if [[ -n $previous && $previous != "releases/$version" ]]; then
 		ln -sfn "$previous" "$root/current.new"
 		mv -T -- "$root/current.new" "$root/current"
-		systemctl try-restart 'learnharness@*.service'
+		install_units "$root/$previous"
 		systemctl restart learnharness-gateway.service
+		systemctl try-restart 'learnharness@*.service'
 		echo "went back to $previous" >&2
 	fi
 	exit 1
 fi
+systemctl try-restart 'learnharness@*.service'
 # Keep the running release and the one before it.
 for folder in "$root"/releases/*; do
 	name=releases/${folder##*/}

@@ -1,61 +1,12 @@
 import assert from "node:assert/strict";
-import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
+import { fakeOpenCloud } from "./fake-opencloud.ts";
 import { numberedName, studyNameProblem, type StudyChange, type StudyFolder, type StudyTrashItem } from "../lib/study-files.ts";
 import { filesChangeResponse, filesContentResponse, filesListResponse, filesTrashResponse, filesUploadResponse, parseMultistatus } from "../src/server/files.ts";
 
-/** The part of OpenCloud 9.1's WebDAV the study folder uses, with its measured
- * answers (405 taken folder, 409 no parent, 412 taken target, uploads that
- * ignore If-None-Match). Set LH_TEST_FILES_URL/_USER/_TOKEN to run the same
- * tests against a real, disposable OpenCloud instead. */
-function fakeOpenCloud() {
-	const SPACE = "a$b";
-	const files = new Map<string, Buffer | null>([["", null]]);
-	const trash = new Map<string, { original: string; tree: [string, Buffer | null][] }>();
-	const parent = (path: string) => path.split("/").slice(0, -1).join("/");
-	const xml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-	const entry = (href: string, body: Buffer | null, extra = "") => `<d:response><d:href>${href.split("/").map(encodeURIComponent).join("/").replace(/%24/g, "$")}${body ? "" : "/"}</d:href><d:propstat><d:prop><d:resourcetype>${body ? "" : "<d:collection/>"}</d:resourcetype><d:getlastmodified>Mon, 28 Dec 2026 14:58:32 GMT</d:getlastmodified><oc:size>${body?.length ?? 0}</oc:size>${extra}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat><d:propstat><d:prop><d:getcontentlength></d:getcontentlength></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat></d:response>`;
-	const multistatus = (entries: string[]) => `<d:multistatus xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns">${entries.join("")}</d:multistatus>`;
-	const take = (path: string) => [...files].filter(([key]) => key === path || key.startsWith(`${path}/`));
-	const server = http.createServer(async (request, response) => {
-		const chunks: Buffer[] = [];
-		try { for await (const chunk of request) chunks.push(chunk as Buffer); } catch { return; }
-		const end = (status: number, body: string | Buffer = "", headers = {}) => { response.writeHead(status, headers); response.end(body); };
-		if (request.headers.authorization !== `Basic ${Buffer.from("learner:token").toString("base64")}`) return end(401);
-		if (request.url === "/graph/v1.0/me/drives") return end(200, JSON.stringify({ value: [{ driveType: "virtual", id: "x" }, { driveType: "personal", id: SPACE }] }));
-		const url = decodeURIComponent(request.url!), destination = decodeURIComponent(new URL(String(request.headers.destination ?? "http://x")).pathname);
-		const home = `/dav/spaces/${SPACE}/`, bin = `/dav/spaces/trash-bin/${SPACE}/`;
-		const to = destination.slice(home.length);
-		const place = (tree: [string, Buffer | null][], from: string) => {
-			if (files.has(to)) return end(412);
-			if (files.get(parent(to)) !== null) return end(409);
-			for (const [key, body] of tree) files.set(to + key.slice(from.length), body);
-			end(201);
-			return true;
-		};
-		if (url.startsWith(bin)) {
-			const key = url.slice(bin.length), item = trash.get(key);
-			if (request.method === "PROPFIND") return end(207, multistatus([entry(bin.slice(0, -1), null), ...[...trash].map(([id, { original, tree }]) => entry(bin + id, tree[0]![1], `<oc:trashbin-original-location>${xml(original)}</oc:trashbin-original-location><oc:trashbin-delete-datetime>Mon, 28 Dec 2026 14:58:32 +0000</oc:trashbin-delete-datetime>`))]));
-			if (!item) return end(404);
-			if (place(item.tree, item.original)) trash.delete(key);
-			return;
-		}
-		const path = url.slice(home.length).replace(/\/$/, "");
-		if (request.method === "MKCOL") return files.has(path) ? end(405) : files.get(parent(path)) !== null ? end(409) : (files.set(path, null), end(201));
-		if (request.method === "PUT") return files.get(parent(path)) !== null ? end(409) : (files.set(path, Buffer.concat(chunks)), end(201));
-		if (!files.has(path)) return end(404);
-		const body = files.get(path)!;
-		if (request.method === "PROPFIND") return end(207, multistatus([entry(home + path, body), ...(request.headers.depth === "1" ? [...files].filter(([key]) => key && key !== path && parent(key) === path).map(([key, value]) => entry(home + key, value)) : [])]));
-		if (request.method === "MOVE") { const tree = take(path); if (place(tree, path)) for (const [key] of tree) files.delete(key); return; }
-		if (request.method === "DELETE") { const tree = take(path); trash.set(`id-${trash.size}-${tree.length}`, { original: path, tree }); for (const [key] of tree) files.delete(key); return end(204); }
-		const range = /bytes=(\d+)-(\d+)/.exec(request.headers.range ?? "");
-		if (range) return end(206, body.subarray(Number(range[1]), Number(range[2]) + 1), { "Content-Range": `bytes ${range[1]}-${range[2]}/${body.length}` });
-		end(200, body, { "Content-Length": body.length, "Content-Type": "text/html" });
-	});
-	return server;
-}
-
+/** Set LH_TEST_FILES_URL/_USER/_TOKEN to run the same tests against a real,
+ * disposable OpenCloud instead of the stand-in. */
 const real = process.env.LH_TEST_FILES_URL;
 const server = fakeOpenCloud();
 const env: Record<string, string | undefined> = {
@@ -63,6 +14,10 @@ const env: Record<string, string | undefined> = {
 	LH_FILES_ROOT: `/Test ${Date.now()} & <Ü>/Studium/`, LH_FILES_MOUNT: "/srv/studium/",
 };
 const base = "http://localhost/api/files";
+const jsonRequest = (body: unknown) => {
+	const text = JSON.stringify(body);
+	return new Request(base, { method: "POST", body: text, headers: { "Content-Length": String(Buffer.byteLength(text)) } });
+};
 const query = (values: Record<string, string>) => `?${new URLSearchParams(values)}`;
 const json = async <T>(pending: Promise<Response>, status = 200): Promise<T> => {
 	const response = await pending, text = await response.text();
@@ -71,7 +26,7 @@ const json = async <T>(pending: Promise<Response>, status = 200): Promise<T> => 
 };
 const list = (path = "", status = 200) => json<StudyFolder & { error?: string }>(filesListResponse(new Request(base + query({ path })), env), status);
 const names = async (path = "") => (await list(path)).entries.map((entry) => entry.name);
-const change = (body: StudyChange | Record<string, unknown>, status = 200) => json<{ path: string; error: string }>(filesChangeResponse(new Request(base, { method: "POST", body: JSON.stringify(body) }), env), status);
+const change = (body: StudyChange | Record<string, unknown>, status = 200) => json<{ path: string; error: string }>(filesChangeResponse(jsonRequest(body), env), status);
 const upload = (path: string, name: string, content: string, status = 200, headers: Record<string, string> = {}) => json<{ path: string; mount: string; error: string }>(filesUploadResponse(new Request(`${base}/content${query({ path, name })}`, {
 	method: "POST", body: content, headers: { "Content-Length": String(Buffer.byteLength(content)), ...headers },
 }), env), status);
@@ -88,10 +43,10 @@ before(async () => {
 	const drives = await (await fetch(`${env.LH_FILES_URL}/graph/v1.0/me/drives`, { headers })).json() as { value: { id: string; driveType: string }[] };
 	const space = drives.value.find((drive) => drive.driveType === "personal")!.id;
 	assert.equal((await fetch(`${env.LH_FILES_URL}/dav/spaces/${encodeURIComponent(space)}/${encodeURIComponent(outer.LH_FILES_ROOT!)}`, { method: "MKCOL", headers })).status, 201);
-	for (const name of ["Studium", "Private"]) assert.equal((await filesChangeResponse(new Request(base, { method: "POST", body: JSON.stringify({ action: "create-folder", path: "", name }) }), outer)).status, 200);
+	for (const name of ["Studium", "Private"]) assert.equal((await filesChangeResponse(jsonRequest({ action: "create-folder", path: "", name }), outer)).status, 200);
 	const secret = new Request(`${base}/content${query({ path: "Private", name: "secret.txt" })}`, { method: "POST", body: "x", headers: { "Content-Length": "1" } });
 	assert.equal((await filesUploadResponse(secret, outer)).status, 200);
-	assert.equal((await filesChangeResponse(new Request(base, { method: "POST", body: JSON.stringify({ action: "delete", path: "Private/secret.txt" }) }), outer)).status, 200);
+	assert.equal((await filesChangeResponse(jsonRequest({ action: "delete", path: "Private/secret.txt" }), outer)).status, 200);
 });
 after(() => { server.close(); server.closeAllConnections(); });
 
@@ -133,6 +88,16 @@ describe("study folder", () => {
 		const [item] = (await trash()).filter((candidate) => candidate.from === "Doppelt");
 		assert.equal((await change({ action: "restore", key: item!.key })).path, "Doppelt/image (4).jpg");
 		assert.equal(await (await open("Doppelt/image.jpg")).text(), "new");
+	});
+
+	it("treats names a Mac cannot keep apart as the same", async () => {
+		await change({ action: "create-folder", path: "", name: "Umlaute" });
+		await upload("Umlaute", "Übung.pdf", "one");
+		assert.equal((await upload("Umlaute", "übung.PDF", "two")).path, "Umlaute/übung (2).PDF");
+		await change({ action: "create-folder", path: "", name: "umlaute" }, 409);
+		await change({ action: "rename", path: "Umlaute/übung (2).PDF", name: "ÜBUNG.pdf" }, 409);
+		assert.equal((await change({ action: "rename", path: "Umlaute/Übung.pdf", name: "übung.pdf" })).path, "Umlaute/übung.pdf", "only its case");
+		assert.equal(await (await open("Umlaute/übung.pdf")).text(), "one");
 	});
 
 	it("stays inside the study folder", async () => {
@@ -192,6 +157,12 @@ describe("study folder", () => {
 		assert.deepEqual(await json(filesListResponse(new Request(`${base}?status`), {})), { configured: false });
 		assert.deepEqual(await json(filesListResponse(new Request(`${base}?status`), env)), { configured: true });
 		await json(filesListResponse(new Request(base), {}), 404);
+	});
+
+	it("reads no unbounded body for a change", async () => {
+		const large = JSON.stringify({ action: "delete", path: "x".repeat(70_000) });
+		await json(filesChangeResponse(new Request(base, { method: "POST", body: large, headers: { "Content-Length": String(large.length) } }), env), 413);
+		await json(filesChangeResponse(new Request(base, { method: "POST", body: "{}" }), env), 413);
 	});
 });
 

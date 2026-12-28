@@ -20,19 +20,30 @@ export interface Instances {
 const run = promisify(execFile);
 const systemctl = (...args: string[]) => run("systemctl", ["--no-ask-password", ...args], { timeout: 60_000 });
 
+/** One value of a systemd environment file: spaces and special characters stay. */
+function quoted(value: string): string {
+	if (/[\x00-\x1f\x7f]/.test(value)) throw new Error("LH_FILES_MOUNT is not a path");
+	return `"${value.replace(/["\\$`]/g, "\\$&")}"`;
+}
+
 export class SystemdInstances implements Instances {
 	private directory: string;
-	private hosts: string;
-	constructor(directory: string, hosts: string) {
+	private common: string;
+	/** `mount`: where the agents read the study folder. */
+	constructor(directory: string, hosts: string, mount?: string) {
 		this.directory = directory;
-		this.hosts = hosts;
+		this.common = `LH_ALLOWED_HOSTS=${hosts}\n${mount ? `LH_FILES_MOUNT=${quoted(mount)}\n` : ""}`;
 		fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
 	}
 	private environment(account: Account) { return path.join(this.directory, `${account.id}.env`); }
 
 	async start(account: Account): Promise<void> {
-		writeFileAtomic(this.environment(account), `PORT=${account.port}\nLH_GATEWAY_SECRET=${account.secret}\nLH_ALLOWED_HOSTS=${this.hosts}\n`);
-		await systemctl("start", `learnharness@${account.id}.service`);
+		const file = this.environment(account);
+		const settings = `PORT=${account.port}\nLH_GATEWAY_SECRET=${account.secret}\n${this.common}`;
+		const changed = !fs.existsSync(file) || fs.readFileSync(file, "utf8") !== settings;
+		if (changed) writeFileAtomic(file, settings);
+		// A running instance reads its settings only when it starts.
+		await systemctl(changed ? "restart" : "start", `learnharness@${account.id}.service`);
 	}
 	async stop(account: Account): Promise<void> {
 		await systemctl("stop", `learnharness@${account.id}.service`);

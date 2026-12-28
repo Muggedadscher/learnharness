@@ -40,7 +40,7 @@ Dictation and the clipboard need HTTPS. The proxy must pass the original `Host` 
 | `LH_TRUSTED_PROXIES` | The proxy's address. Only its forwarded headers count. |
 | `LH_HTTPS_ONLY` | `1` once the address works. |
 
-Restart with `systemctl restart learnharness-gateway 'learnharness@*'`. Streams need no proxy setting: the gateway sends `X-Accel-Buffering: no`.
+Restart with `systemctl restart learnharness-gateway`. Streams need no proxy setting: the gateway sends `X-Accel-Buffering: no`.
 
 ## Study folder
 
@@ -49,12 +49,13 @@ One folder of an OpenCloud user becomes **Files** in the sidebar and a second ch
 | Setting | Value |
 | --- | --- |
 | `LH_FILES_URL` | OpenCloud's address |
-| `LH_FILES_USER`, `LH_FILES_TOKEN` | The user and an app token (`opencloud auth-app create --user-name=NAME --expiration=8760h`). The token opens that user's whole account; LearnHarness never leaves the study folder. |
+| `LH_FILES_USER`, `LH_FILES_TOKEN` | The user and an app token (`opencloud auth-app create --user-name=NAME --expiration=8760h`). The token opens that user's whole account. Only the gateway holds it, never a process with an agent in it, and it never leaves the study folder. |
 | `LH_FILES_ROOT` | The folder in the user's personal space, such as `Documents/Study` |
 | `LH_FILES_MOUNT` | The same folder as a read-only mount on this server. The agent reads files here. Without it, Files works but nothing can be attached. |
 
 - The agent has no tool that changes these files, and the mount must be read-only so that nothing else can either.
-- Nothing is overwritten: a taken name gets a number. Deleted items go to OpenCloud's trash; emptying it is left to OpenCloud.
+- Nothing is overwritten: a taken name gets a number. Names a Mac cannot keep apart (case, spelling of umlauts) count as taken. Deleted items go to OpenCloud's trash; emptying it is left to OpenCloud.
+- Afterwards: `systemctl restart learnharness-gateway`. It restarts the accounts' instances itself when their settings changed.
 - The code is in [`src/server/files.ts`](../src/server/files.ts), measured against OpenCloud 9.1.
 
 ## Data

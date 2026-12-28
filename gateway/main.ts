@@ -8,11 +8,12 @@ const directory = process.env.STATE_DIRECTORY;
 if (!directory) throw new Error("STATE_DIRECTORY is missing. Start the gateway through its systemd unit.");
 
 const store = new Store(directory);
-const instances = new SystemdInstances(path.join(directory, "instances"), list(process.env.LH_ALLOWED_HOSTS).join(","));
+const instances = new SystemdInstances(path.join(directory, "instances"), list(process.env.LH_ALLOWED_HOSTS).join(","), process.env.LH_FILES_MOUNT);
 const server = createGateway({
 	store, instances,
 	trustedProxies: new Set(list(process.env.LH_TRUSTED_PROXIES)),
 	httpsOnly: process.env.LH_HTTPS_ONLY === "1",
+	files: process.env,
 });
 const port = Number(process.env.LH_GATEWAY_PORT ?? 3000);
 server.listen(port, process.env.LH_GATEWAY_HOST ?? "0.0.0.0", () => console.log(`gateway listening on ${port}, ${store.list().length} accounts`));

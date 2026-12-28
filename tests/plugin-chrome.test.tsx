@@ -193,6 +193,19 @@ describe("explicit plugin chrome", () => {
 		} finally { await f.close(); }
 	});
 
+	it("gives an extra entry a row of its own, and plugin entries the size of the app's", async () => {
+		const f = await mountPluginChrome({ activate(ctx) {
+			ctx.registerAction({ id: "run", name: "Run", run() {} });
+			for (let i = 0; i < 3; i++) ctx.placeAction({ id: `sidebar-${i}`, actionId: "run", location: "sidebar" });
+		} }, <PluginSidebarActions more={<button>Files</button>}><button>Teaching</button><button>Practice</button></PluginSidebarActions>);
+		try {
+			const grid = f.document.querySelector('[data-testid="sidebar-actions"]')!;
+			assert.ok(grid.className.includes("grid-cols-1") && grid.className.includes("max-h-[12.375rem]"));
+			assert.deepEqual([...grid.querySelectorAll("button")].map(button => button.textContent), ["Teaching", "Practice", "Files", "Run", "Run", "Run"]);
+			assert.ok(grid.querySelector("[data-plugin-action]")!.className.includes("[&>svg]:size-3"));
+		} finally { await f.close(); }
+	});
+
 	it("real provider renders only placements, counts core doors, shares busy state and overflows adaptively", async () => {
 		let context!: PluginFrontendContext, release!: () => void;
 		const runs: PluginActionContext[] = [];

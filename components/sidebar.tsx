@@ -931,7 +931,16 @@ function SessionsSidebar() {
 				</div>
 
 				{/* Core doors always lead explicit plugin sidebar placements. */}
-				<PluginSidebarActions>
+				<PluginSidebarActions more={studyFolder && <button
+					type="button"
+					data-testid="files-entry"
+					title="Files"
+					onClick={() => router.push("/files")}
+					className="flex min-w-0 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+				>
+					<FolderIcon className="size-3 shrink-0" />
+					<span className="min-w-0 truncate">Files</span>
+				</button>}>
 					<button
 						type="button"
 						data-testid="new-session"
@@ -970,16 +979,6 @@ function SessionsSidebar() {
 							<span className="sr-only">create a new {kind.label} session</span>
 						</button>
 					))}
-					{studyFolder && <button
-						type="button"
-						data-testid="files-entry"
-						title="Files"
-						onClick={() => router.push("/files")}
-						className="flex min-w-0 w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-					>
-						<FolderIcon className="size-3 shrink-0" />
-						<span className="min-w-0 truncate">Files</span>
-					</button>}
 				</PluginSidebarActions>
 
 				<div className="mx-3 mb-2 flex items-center gap-2">

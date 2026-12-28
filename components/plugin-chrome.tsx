@@ -72,15 +72,16 @@ function ActionButton({ item, context, captureContext, className, iconOnly = fal
 	onRun?: () => void;
 }) {
 	const { manager } = usePlugins();
-	return <Hint label={item.action.name} side={context.placement === "graph" ? "right" : "bottom"}>
-		<button type="button" role={menuItem ? "menuitem" : undefined} data-plugin-action={item.key} title={item.action.name} aria-label={item.action.name}
-			disabled={item.busy || pluginActionDisabled(item.action, context)} aria-busy={item.busy || undefined}
-			className={`${className} disabled:pointer-events-none disabled:opacity-40`}
-			onClick={() => { void manager?.runAction(item.pluginId, item.action, () => { const captured = captureContext ? captureContext() : context; if (captured) onRun?.(); return captured; }); }}>
-			<ActionIcon item={item} />
-			{!iconOnly && <span className="min-w-0 truncate">{item.action.name}</span>}
-		</button>
-	</Hint>;
+	const button = <button type="button" role={menuItem ? "menuitem" : undefined} data-plugin-action={item.key} title={item.action.name} aria-label={item.action.name}
+		disabled={item.busy || pluginActionDisabled(item.action, context)} aria-busy={item.busy || undefined}
+		className={`${className} disabled:pointer-events-none disabled:opacity-40`}
+		onClick={() => { void manager?.runAction(item.pluginId, item.action, () => { const captured = captureContext ? captureContext() : context; if (captured) onRun?.(); return captured; }); }}>
+		<ActionIcon item={item} />
+		{!iconOnly && <span className="min-w-0 truncate">{item.action.name}</span>}
+	</button>;
+	// A sidebar entry shows its name like the app's own, which have no hint either;
+	// below the last entry it would cover the session search.
+	return context.placement === "sidebar" && !iconOnly ? button : <Hint label={item.action.name} side={context.placement === "graph" ? "right" : "bottom"}>{button}</Hint>;
 }
 
 const SIDEBAR_CONTEXT = { placement: "sidebar", surface: "sidebar" } as const;
@@ -89,14 +90,16 @@ const SIDEBAR_BUTTON = "flex min-w-0 w-full items-center gap-1.5 rounded-md px-2
 const TOP_BUTTON = "flex h-9 min-w-0 max-w-48 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground";
 const topButtonClass = (item: PlacedPluginAction) => item.iconOnlyInTopBar ? `${TOP_BUTTON} w-9 justify-center` : TOP_BUTTON;
 
-/** Core teaching/practice children lead the same row-major grid as placed actions. */
-export function PluginSidebarActions({ children }: { children: ReactNode }) {
+/** Core teaching/practice children lead the same row-major grid as placed actions.
+ * `more`: entries of this server beyond them (Files), which get a row of their own. */
+export function PluginSidebarActions({ children, more }: { children: ReactNode; more?: ReactNode }) {
 	const { snapshot } = usePlugins();
 	const actions = placedPluginActions(snapshot.plugins, SIDEBAR_CONTEXT);
 	const count = Children.count(children) + actions.length;
-	return <div data-testid="sidebar-actions" className={`lh-plugin-scroll mx-3 mb-2 grid max-h-[10.25rem] shrink-0 gap-1.5 overflow-y-auto ${count >= 6 ? "grid-cols-2" : "grid-cols-1"}`}>
+	return <div data-testid="sidebar-actions" className={`lh-plugin-scroll mx-3 mb-2 grid shrink-0 gap-1.5 overflow-y-auto ${more ? "max-h-[12.375rem]" : "max-h-[10.25rem]"} ${count >= 6 ? "grid-cols-2" : "grid-cols-1"}`}>
 		{children}
-		{actions.map(item => <ActionButton key={item.key} item={item} context={SIDEBAR_CONTEXT} className={SIDEBAR_BUTTON} />)}
+		{more}
+		{actions.map(item => <ActionButton key={item.key} item={item} context={SIDEBAR_CONTEXT} className={`${SIDEBAR_BUTTON} [&>svg]:size-3 [&>span:first-child]:size-3`} />)}
 	</div>;
 }
 

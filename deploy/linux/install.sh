@@ -10,7 +10,7 @@ root=/opt/learnharness
 target=$root/releases/$version
 
 (cd "$source_dir" && sha256sum --quiet --strict -c SHA256SUMS)
-for tool in pkaction chromium claude; do command -v "$tool" >/dev/null || { echo "missing: $tool (see docs/self-hosting-linux.md)" >&2; exit 1; }; done
+for tool in pkaction chromium claude curl; do command -v "$tool" >/dev/null || { echo "missing: $tool (see docs/self-hosting-linux.md)" >&2; exit 1; }; done
 id lh-gateway &>/dev/null || useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin lh-gateway
 
 install -d -m 0755 "$root" "$root/releases"
@@ -29,6 +29,7 @@ fi
 install -m 0644 "$target"/deploy/learnharness*.{service,timer} /etc/systemd/system/
 install -m 0644 "$target/deploy/50-learnharness.rules" /etc/polkit-1/rules.d/
 install -m 0755 "$target/deploy/set-claude-token.sh" /usr/local/sbin/learnharness-claude-token
+install -m 0755 "$target/deploy/update-from-source.sh" /usr/local/sbin/learnharness-update
 
 previous=$(readlink "$root/current" || true)
 ln -sfn "releases/$version" "$root/current.new"

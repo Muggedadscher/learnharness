@@ -16,19 +16,19 @@ phone, Mac ── HTTPS proxy ── gateway :3000 ──┬─ learnharness@a�
 
 Debian 13, x64. As root:
 
-1. Install `polkitd`, `chromium`, `curl`, `xz-utils` and [Claude Code from its stable apt channel](https://code.claude.com/docs/en/setup#install-with-linux-package-managers).
-2. Unpack a release and run its installer. It checks every file, starts the gateway, and goes back to the previous release if the gateway does not answer:
+1. Install `polkitd`, `chromium`, `curl`, `git`, `xz-utils` and [Claude Code from its stable apt channel](https://code.claude.com/docs/en/setup#install-with-linux-package-managers).
+2. Build and install one exact commit. The build runs as its own Linux user and needs about 5 GB of memory for a few minutes; running needs far less. The installer checks every file, starts the gateway, and goes back to the previous release if the gateway does not answer:
 
    ```bash
-   sha256sum -c learnharness-*-linux-x64.tar.xz.sha256
-   tar xf learnharness-*-linux-x64.tar.xz
-   learnharness-*-linux-x64/deploy/install.sh
+   deploy/linux/update-from-source.sh https://github.com/OWNER/learnharness COMMIT
    ```
+
+   A release packed elsewhere works too: unpack it and run its `deploy/install.sh`.
 
 3. Open `http://SERVER:3000` in the home network and create the first account. It manages the others. Setup closes after that and is never offered to a public address.
 4. Claude: run `claude setup-token`, then `learnharness-claude-token` and paste the token. It belongs to one person's subscription and lasts one year. In LearnHarness, turn on **Settings → Providers → Claude Code**.
 
-Update: run the installer of a newer release. The one before it stays in `/opt/learnharness/releases`.
+Update: `learnharness-update REPOSITORY COMMIT`. The release before it stays in `/opt/learnharness/releases`.
 
 ## HTTPS
 

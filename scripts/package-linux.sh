@@ -8,7 +8,7 @@ output=${1:?output directory missing}
 [[ $(uname -sm) == "Linux x86_64" ]] || { echo "build on Linux x64: native modules belong to the platform" >&2; exit 1; }
 [[ $(node -p 'process.versions.node.split(".")[0]') == 26 ]] || { echo "Node 26 required" >&2; exit 1; }
 version="$(node -p 'require("./package.json").version')-$(git rev-parse --short=10 HEAD)"
-[[ -z $(git status --porcelain --untracked-files=no) ]] || { echo "commit your changes first" >&2; exit 1; }
+[[ -z $(git status --porcelain --untracked-files=no -- . ':!next-env.d.ts') ]] || { echo "commit your changes first" >&2; exit 1; }
 name=learnharness-$version-linux-x64
 stage=$(mktemp -d)
 trap 'rm -rf -- "$stage"' EXIT
@@ -21,5 +21,5 @@ cp "$(node -p process.execPath)" "$stage/$name/node/bin/node"
 cp LICENSE "$stage/$name/"
 echo "$version" >"$stage/$name/VERSION"
 (cd "$stage/$name" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum >"$stage/sums" && mv "$stage/sums" SHA256SUMS)
-tar --owner=0 --group=0 -C "$stage" -cJf "$output/$name.tar.xz" "$name"
+tar --owner=0 --group=0 -C "$stage" -c "$name" | xz -T0 >"$output/$name.tar.xz"
 (cd "$output" && sha256sum "$name.tar.xz" | tee "$name.tar.xz.sha256")

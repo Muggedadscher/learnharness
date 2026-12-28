@@ -21,6 +21,8 @@ Environment=HOME=/var/lib/learnharness/%i LH_DATA_DIR=/var/lib/learnharness/%i/d
 Environment=LH_SOURCE_ROOTS=/var/lib/learnharness/%i/data/uploads
 Environment=PATH=/usr/local/bin:/usr/bin:/bin CHROME_PATH=/usr/bin/chromium
 EnvironmentFile=-/etc/learnharness/claude.env
+# Keys that every account shares, e.g. TAVILY_API_KEY for web search.
+EnvironmentFile=-/etc/learnharness/keys.env
 EnvironmentFile=/var/lib/learnharness-gateway/instances/%i.env
 WorkingDirectory=/opt/learnharness/current/server
 ExecStart=/opt/learnharness/current/node/bin/node /opt/learnharness/current/server/server.js

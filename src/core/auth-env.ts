@@ -27,5 +27,6 @@ export function externalCliEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.Pro
 	// Server credentials no provider CLI needs (docs/self-hosting-linux.md).
 	delete result.LH_GATEWAY_SECRET;
 	delete result.LH_FILES_TOKEN;
+	delete result.TAVILY_API_KEY;
 	return result;
 }

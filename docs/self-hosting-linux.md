@@ -92,8 +92,11 @@ For further Macs (Apple silicon), sign with a Developer ID Application certifica
 APPLE_KEYCHAIN_PROFILE=LH_NOTARY npx electron-builder --mac dir --arm64 \
   -c.extraMetadata.learnharnessServer=https://learn.example.org
 xcrun stapler validate dist/mac-arm64/LearnHarness.app
-ditto -c -k --keepParent dist/mac-arm64/LearnHarness.app LearnHarness.zip
+ditto -c -k --norsrc --noextattr --keepParent dist/mac-arm64/LearnHarness.app LearnHarness.zip
+unzip -Z1 LearnHarness.zip | grep -c '/\._'   # must print 0
 ```
+
+Without `--norsrc --noextattr` the zip carries a `._` file next to every file. Some Macs leave a few of them inside the unpacked app, and macOS then blocks it with "Apple could not verify" although it is notarized.
 
 ## iPhone
 

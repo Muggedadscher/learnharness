@@ -197,6 +197,7 @@ function batchSession(config: DictationRunConfig, events: SessionEvents): Dictat
 
 /** Refuse missing setup before opening the mic. No other engine is tried. */
 export async function startDictationSession(config: DictationRunConfig, events: SessionEvents, signal: AbortSignal): Promise<DictationSession> {
+	if (config.engine === "off") throw new DictationSetupError("Dictation is off", "dictation");
 	if (config.engine === "deepgram") {
 		// Mint concurrently with mic initialization; the socket remains mic-gated.
 		const token = warmTokens.mint();

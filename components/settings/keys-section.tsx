@@ -655,7 +655,7 @@ export function KeysSection({
 				})}
 				<CustomDictationSettings shown={engine === "custom"} expanded={openRow === CUSTOM_DICTATION_ROW}
 					onToggle={() => toggleDictationEditor(CUSTOM_DICTATION_ROW)} onFold={() => foldDictationEditor(CUSTOM_DICTATION_ROW)} />
-				{engine === "parakeet" ? <ParakeetDictationSettings /> : engine != null && <>
+				{engine === "parakeet" ? <ParakeetDictationSettings /> : engine != null && engine !== "off" && <>
 					{engine === "groq" && <GroqDictationModelSetting />}
 					<DictationLanguageSetting />
 					{engine === "deepgram" && <p data-testid="dictation-setup-hint" className="px-1 text-[11px] leading-relaxed text-muted-foreground/70">

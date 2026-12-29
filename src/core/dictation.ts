@@ -4,6 +4,8 @@ export const DICTATION_ENGINES = [
 	{ id: "custom", label: "Custom transcription server" },
 	{ id: "openai", label: "OpenAI", keyId: "OPENAI_API_KEY" },
 	{ id: "groq", label: "Groq", keyId: "GROQ_API_KEY" },
+	/** No engine: every microphone button goes away until another choice. */
+	{ id: "off", label: "Off" },
 ] as const;
 export type DictationEngineId = (typeof DICTATION_ENGINES)[number]["id"];
 export function isDictationEngineId(value: unknown): value is DictationEngineId {

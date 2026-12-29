@@ -132,7 +132,7 @@ function wav(pcm: Uint8Array<ArrayBuffer>): Blob {
 export async function batchTranscriptionPost(request: Request, engine: string, deps = { fetchFn: fetch, local: transcribeParakeet }): Promise<Response> {
 	const refusal = apiRequestRefusal(request);
 	if (refusal) return failure(refusal, 403);
-	if (!isDictationEngineId(engine) || engine === "deepgram") return failure("Unknown batch dictation engine.", 404);
+	if (!isDictationEngineId(engine) || engine === "deepgram" || engine === "off") return failure("Unknown batch dictation engine.", 404);
 	if (request.headers.get("content-type") !== "application/octet-stream") return failure("Expected PCM audio.", 415);
 	const config = recordingConfig(request);
 	if (!config || config.engine !== engine) return failure("Invalid recording settings.");

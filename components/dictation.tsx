@@ -120,6 +120,8 @@ export type Dictation = {
 	setupRow?: string | null;
 	levelRef: { current: number };
 	active: boolean;
+	/** Turned off in Settings: offer no way to start. */
+	off?: boolean;
 	toggle: () => void;
 	stop: () => void;
 	/** Wait for the final transcript to reach its original destination. */
@@ -257,7 +259,7 @@ export function useDictation({ append, destination = "primary", disabled = false
 	}, [cleanup, setPhase, stopMic]);
 
 	const start = useCallback(async (destination?: DictationDestination) => {
-		if (disabledRef.current || phaseRef.current !== "idle") return;
+		if (disabledRef.current || phaseRef.current !== "idle" || selectedRef.current === "off") return;
 		if (recordingOwner !== null && recordingOwner !== owner) { setError(DICTATION_ACTIVE_ELSEWHERE); return; }
 		const target = destination ?? { id: "main", append: primary ? questionTarget ?? appendRef.current : (text: string) => appendRef.current(text) };
 		destinationRef.current = target; setDestinationId(target.id);
@@ -350,7 +352,7 @@ export function useDictation({ append, destination = "primary", disabled = false
 		return publishRecording({ kind, stopping: phase === "stopping", stop, controls });
 	}, [phase, kind, stop, controls]);
 	useEffect(() => registerController(owner, { primary, toggle, cancel }), [owner, primary, toggle, cancel]);
-	return { phase, destinationId, toggleFor, finishFor, error, setupRow, levelRef, active: phase !== "idle", toggle, stop, finish, cancel, clearError: () => { setError(null); setSetupRow(null); }, controlRef };
+	return { phase, destinationId, toggleFor, finishFor, error, setupRow, levelRef, active: phase !== "idle", off: selectedEngine === "off", toggle, stop, finish, cancel, clearError: () => { setError(null); setSetupRow(null); }, controlRef };
 }
 
 /** The meter is the only live recording feedback. */
@@ -377,6 +379,7 @@ export function DictationBar({ dictation, disabled = false }: { dictation: Dicta
 		return () => ro.disconnect();
 	}, [active]);
 	if (!active) {
+		if (dictation.off) return null;
 		return <Hint label={error ?? "Dictate"} action={error ? undefined : "toggle-dictation"} side="top">
 			<button type="button" onClick={() => {
 				if (row) { clearError(); openSettings("keys", row); } else toggle();

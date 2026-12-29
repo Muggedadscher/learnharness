@@ -375,6 +375,22 @@ test("no engine chosen and no Deepgram key cannot open a mic or socket", async (
 	assert.equal(f.dictation.setupRow, "dictation");
 });
 
+test("turned off, neither the button nor the shortcut can start anything", async () => {
+	const f = await fixture(); f.state.record = { version: 1, dictation: { language: "de", engine: "off" } }; await f.mount();
+	assert.equal(f.dictation.off, true);
+	const { renderToStaticMarkup } = await import("react-dom/server");
+	const { DictationBar } = await import("../components/dictation.tsx");
+	assert.equal(renderToStaticMarkup(<DictationBar dictation={f.dictation} />), "");
+	assert.match(renderToStaticMarkup(<DictationBar dictation={{ ...f.dictation, off: false }} />), /Dictate/);
+	await act(async () => { f.dictation.toggle(); window.dispatchEvent(new window.Event("lh:kbd-toggle-dictation")); });
+	assert.equal(f.state.captures, 0);
+	assert.equal(f.dictation.active, false);
+	assert.equal(f.dictation.error, null);
+	// Turning it on again brings it back without a reload.
+	await act(async () => { await f.setting.savePatch({ engine: "deepgram" }); });
+	assert.equal(f.dictation.off, false);
+});
+
 test("side recording has a fixed destination, and main finish never waits for or stops it", async () => {
 	const f = await fixture(); await f.mount();
 	const side: string[] = []; const other: string[] = [];

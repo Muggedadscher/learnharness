@@ -282,6 +282,18 @@ test("engine display follows live selection metadata instead of stale key invent
 	assert.equal(byTest("key-deepgram_api_key"), null);
 });
 
+test("Off is saved like an engine and leaves only the choice itself", async () => {
+	const f = await fixture();
+	const { KeysSection } = await import("../components/settings/keys-section.tsx");
+	await f.render(<KeysSection />);
+	await click(byTest("dictation-engine"));
+	await click(byTest("dictation-engine-off"));
+	assert.equal(f.state.record.dictation?.engine, "off");
+	assert.match(byTest("dictation-engine").textContent!, /Off/);
+	assert.equal(byTest("row-dictation-language"), null);
+	assert.equal(byTest("key-deepgram_api_key"), null);
+});
+
 test("choosing Parakeet saves one engine, offers an explicit download, and locks selection during recording", async () => {
 	const f = await fixture();
 	const { KeysSection } = await import("../components/settings/keys-section.tsx");
@@ -295,7 +307,7 @@ test("choosing Parakeet saves one engine, offers an explicit download, and locks
 	let options = byTest("dictation-engine-menu");
 	assert(options.hasAttribute("data-lh-menu-options"));
 	assert.deepEqual([...options.querySelectorAll('button')].map(option => option.dataset.testid),
-		["deepgram", "parakeet", "custom", "openai", "groq"].map(id => `dictation-engine-${id}`));
+		["deepgram", "parakeet", "custom", "openai", "groq", "off"].map(id => `dictation-engine-${id}`));
 	await key(options, "ArrowDown");
 	assert.equal(document.activeElement, byTest("dictation-engine-deepgram"));
 	await key(byTest("dictation-engine-deepgram"), "ArrowDown");

@@ -4,6 +4,7 @@ import React from "react";
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -127,5 +128,11 @@ describe("sidebar", () => {
 		assert.equal(sidebar.open, false);
 		assert.equal(store.size, 0);
 		await act(async () => root.unmount());
+	});
+
+	it("is hidden once closed, not only clipped to zero width", () => {
+		const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+		const phone = css.slice(css.indexOf("@media (width < 48rem) {\n\thtml:not(.lh-electron) {"));
+		assert.match(phone, /html:not\(\.lh-electron\) \[data-lh-panel="sidebar"\]\[aria-hidden="true"\] \{\s*visibility: hidden;\s*transition-property: width, visibility;/);
 	});
 });

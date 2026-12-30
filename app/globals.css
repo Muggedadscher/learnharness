@@ -1518,6 +1518,13 @@ header.lh-wco-gutter div:has(> [data-testid="recording-sign"]) {
 	html:not(.lh-electron) [data-page-frame] {
 		height: 100%;
 	}
+	/* Closed, the sidebar is only clipped to zero width. iOS sometimes lets the
+	   layers it scrolls separately (session rows, search icon) escape that clip
+	   and paints them over the page, so hide them once the slide has ended. */
+	html:not(.lh-electron) [data-lh-panel="sidebar"][aria-hidden="true"] {
+		visibility: hidden;
+		transition-property: width, visibility;
+	}
 	/* Dialogs centre in the visible part, not behind the keyboard. */
 	html:not(.lh-electron) [data-interaction-layer] {
 		bottom: auto !important;

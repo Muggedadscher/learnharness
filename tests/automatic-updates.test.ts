@@ -90,7 +90,9 @@ function fixture({ packaged = true, updaterMissing = false, feed = true, platfor
 		quit() {},
 		whenReady: async () => {},
 	});
+	const nativeUpdater = new EventEmitter();
 	const electron = {
+		autoUpdater: nativeUpdater,
 		app, BrowserWindow: FakeWindow,
 		Menu: { buildFromTemplate: (value: typeof menu) => value, setApplicationMenu: (value: typeof menu) => { menu = value; } },
 		ipcMain: { on: (channel: string, fn: (event: unknown) => void) => listeners.set(channel, fn), handle: (channel: string, fn: (event: unknown) => unknown) => handles.set(channel, fn) },
@@ -128,7 +130,7 @@ function fixture({ packaged = true, updaterMissing = false, feed = true, platfor
 	runInContext(mainSource, context, { filename: mainFile });
 	const run = (code: string) => runInContext(code, context);
 	return {
-		cookieQueries, fetched,
+		cookieQueries, fetched, nativeUpdater,
 		setSignIn: (value: string | null) => { signIn = value; },
 		setServerSettings: (value: unknown) => { serverSettings = value; },
 		settle: async (manual = false) => { run(`checkForUpdates({ manual: ${manual} })`); await new Promise(resolve => setImmediate(resolve)); },
@@ -227,6 +229,18 @@ describe("updates from the server a build names", () => {
 		assert.equal(f.updater.checks, 5);
 		assert.ok(f.fetched.every(url => url === `${server}/api/settings`));
 		assert.equal(f.settingsReads.length, 0, "the local file is another LearnHarness's");
+	});
+
+	it("on a Mac, is ready only once macOS has accepted the signature", async () => {
+		const f = fixture({ server }); f.run("setupAutoUpdater()");
+		f.updater.emit("update-available", { version: "0.9.302" });
+		f.updater.emit("update-downloaded", { version: "0.9.302" });
+		assert.equal(f.state().status, "downloading");
+		f.updater.emit("error", new Error("Code signature did not pass validation"));
+		assert.equal(f.state().status, "error", "a refused update is never offered");
+		f.updater.emit("update-downloaded", { version: "0.9.303" });
+		f.nativeUpdater.emit("update-downloaded");
+		assert.deepEqual([f.state().status, f.state().version], ["downloaded", "0.9.303"]);
 	});
 
 	it("never sends the sign-in to a plain-HTTP server or to the test feed", async () => {

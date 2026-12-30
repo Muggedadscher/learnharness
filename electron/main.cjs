@@ -655,7 +655,19 @@ function setupAutoUpdater() {
 	autoUpdater.on("checking-for-update", () => reportUpdateStatus("checking"));
 	autoUpdater.on("update-available", (info) => reportUpdateStatus("downloading", info?.version));
 	autoUpdater.on("update-not-available", () => reportUpdateStatus("up-to-date"));
+	// Squirrel.Mac checks the signature only after this event. Say "ready" once
+	// it has accepted the update, so a refused one shows as an error instead.
+	const readyAfterSignature = buildServer && process.platform === "darwin";
+	let downloadedVersion = null;
+	if (readyAfterSignature) {
+		require("electron").autoUpdater.on("update-downloaded", () => reportUpdateStatus("downloaded", downloadedVersion));
+	}
 	autoUpdater.on("update-downloaded", (info) => {
+		if (readyAfterSignature) {
+			downloadedVersion = info?.version;
+			log(`update downloaded: ${downloadedVersion} — macOS checks its signature`);
+			return;
+		}
 		log(`update downloaded: ${info?.version} — banner shown`);
 		reportUpdateStatus("downloaded", info?.version);
 	});

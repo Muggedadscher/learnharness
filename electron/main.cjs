@@ -37,6 +37,7 @@ const { repointDesktopEntries } = require("./desktop-entry.cjs");
 const { registerUIPreferences } = require("./ui-preferences.cjs");
 const { openWebSubscriptionBrowser } = require("./web-subscription-browser.cjs");
 const { isStudyFile, staysOnSignInPage, STUDY_FILE_WINDOW, presetServer, readServer, saveServer, askForServer, reachServer } = require("./server-connection.cjs");
+const { updateFeed, signInHeaders, serverWantsUpdates } = require("./server-updates.cjs");
 const { randomBytes } = require("node:crypto");
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
@@ -519,15 +520,17 @@ const ZOOM_LADDER = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2];
  * and before-quit alone would race the swap. */
 const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 let autoUpdater = null; // electron-updater's, packaged builds only
+let serverFeed = null; // set when updates come from this build's own server
 // Observational only: this snapshot NEVER gates a check, download or install.
 // The revision lets late subscribers reject an older in-flight IPC snapshot.
-let updateState = { status: "idle", version: null, revision: 0 };
+// A page from a server shows the server's version; appVersion is this app's.
+let updateState = { status: "idle", version: null, revision: 0, ...(remoteServer ? { appVersion: app.getVersion() } : {}) };
 
 function reportUpdateStatus(status, version = null) {
 	try {
 		// A later check/error must not hide an update already staged for quit.
 		if (updateState.status === "downloaded" && status !== "downloaded") return;
-		updateState = { status, version: typeof version === "string" ? version : null, revision: updateState.revision + 1 };
+		updateState = { ...updateState, status, version: typeof version === "string" ? version : null, revision: updateState.revision + 1 };
 		for (const win of BrowserWindow.getAllWindows()) {
 			try {
 				win.webContents.send("lh:update-status", updateState);
@@ -554,10 +557,36 @@ function automaticUpdatesEnabled() {
 
 function checkForUpdates({ manual = false } = {}) {
 	if (!autoUpdater) return;
+	if (serverFeed) return void checkServerForUpdates(manual);
 	if (!manual && !automaticUpdatesEnabled()) {
 		log("auto-update: automatic check skipped (turned off in Settings)");
 		return;
 	}
+	runUpdateCheck();
+}
+
+/** The same check for updates from this build's own server. */
+async function checkServerForUpdates(manual) {
+	try {
+		if (!manual && !(remoteServer ? await serverWantsUpdates(session.defaultSession, remoteServer) : automaticUpdatesEnabled())) {
+			log("auto-update: automatic check skipped (turned off in Settings)");
+			return;
+		}
+		const headers = await signInHeaders(session.defaultSession, serverFeed);
+		if (!headers) {
+			log("auto-update: check skipped (not signed in to the server)");
+			if (manual) reportUpdateStatus("error");
+			return;
+		}
+		autoUpdater.requestHeaders = headers;
+		runUpdateCheck();
+	} catch (err) {
+		log(`update check failed: ${err?.message ?? err}`);
+		reportUpdateStatus("error");
+	}
+}
+
+function runUpdateCheck() {
 	// Do not gate on display state: a stale spinner/error must never disable
 	// future background checks. electron-updater owns its in-flight work.
 	autoUpdater
@@ -607,6 +636,11 @@ function setupAutoUpdater() {
 	if (feed) {
 		autoUpdater.setFeedURL({ provider: "generic", url: feed });
 		log(`auto-update: LH_UPDATE_FEED override → ${feed}`);
+	} else if (updateFeed(buildServer)) {
+		serverFeed = updateFeed(buildServer);
+		autoUpdater.setFeedURL({ provider: "generic", url: serverFeed });
+		// The server hands out whole files only (gateway/app-updates.ts).
+		autoUpdater.disableDifferentialDownload = true;
 	}
 	autoUpdater.autoDownload = true;
 	autoUpdater.autoInstallOnAppQuit = true;
@@ -951,7 +985,7 @@ async function main() {
 		let messages;
 		if (app.isPackaged && !devUrl) {
 			const { dismissalStore, startMessages } = require("./startup-messages.cjs");
-			messages = startMessages(firstWindow, dismissalStore(app.getPath("userData")), app.getVersion());
+			messages = startMessages(firstWindow, dismissalStore(app.getPath("userData")), require("../package.json").learnharnessRelease ?? app.getVersion());
 		}
 		ipcMain.handle("lh:startup-message:take", event => messages && fromFirstWindow(event) ? messages.take() : null);
 		ipcMain.handle("lh:startup-message:dismiss", (event, id) => !!messages && fromFirstWindow(event) && messages.dismiss(id));

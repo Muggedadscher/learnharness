@@ -8,6 +8,7 @@ import { AccountError, SESSION_TTL_MS, type Account, type Session, type Store } 
 import type { Instances } from "./instances.ts";
 import { deviceName, LOOK_COOKIE, loginPage, messagePage, setupPage, startingPage } from "./pages.ts";
 import { answerFont } from "./fonts.ts";
+import { answerAppUpdate } from "./app-updates.ts";
 import { clientAddress, LoginLimiter } from "./rate-limit.ts";
 import { CALLBACK, OpenCloudConnections } from "./opencloud.ts";
 import { studyFileRoute } from "./study-files.ts";
@@ -33,6 +34,8 @@ export interface GatewayOptions {
 	httpsOnly?: boolean;
 	/** Each account's own OpenCloud; without it, no account has a study folder. */
 	openCloud?: OpenCloudConnections;
+	/** Folder with the Mac app's updates (learnharness-publish-app). */
+	appUpdates?: string;
 	log?: (message: string) => void;
 }
 
@@ -60,7 +63,7 @@ function withoutHopByHop(headers: http.IncomingHttpHeaders): http.OutgoingHttpHe
 	return Object.fromEntries(Object.entries(headers).filter(([name, value]) => value !== undefined && !HOP_BY_HOP.has(name) && !named.includes(name)));
 }
 
-export function createGateway({ store, instances, trustedProxies = new Set(), httpsOnly = false, log = console.log, openCloud = new OpenCloudConnections(store.directory, {}, log) }: GatewayOptions): http.Server {
+export function createGateway({ store, instances, trustedProxies = new Set(), httpsOnly = false, appUpdates, log = console.log, openCloud = new OpenCloudConnections(store.directory, {}, log) }: GatewayOptions): http.Server {
 	const limiter = new LoginLimiter();
 	const live = new Map<http.ServerResponse, { token: string; account: string }>();
 	const startedAt = new Map<string, number>();
@@ -241,6 +244,13 @@ export function createGateway({ store, instances, trustedProxies = new Set(), ht
 		if (!current) return wantsPage(request) ? redirect(response, "/auth/login") : json(response, 401, { error: "Please sign in again." });
 		const { account, token, session } = current;
 		if (route === "GET /auth") return redirect(response, "/");
+		if (appUpdates && route.startsWith("GET /auth/app/")) {
+			// Signing the device out also ends its download.
+			live.set(response, { token, account: account.id });
+			response.on("close", () => live.delete(response));
+			if (await answerAppUpdate(appUpdates, url.pathname.slice("/auth/app/".length), request, response)) return;
+			throw new HttpError(404, "There is no such app version.");
+		}
 		if (route === "GET /auth/account") return json(response, 200, overview(account.id, session));
 		if (route === "GET /auth/opencloud/start" || route === `GET ${CALLBACK}`) {
 			try {

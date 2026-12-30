@@ -10,6 +10,8 @@ export type UpdateState = {
 	status: "idle" | "checking" | "downloading" | "up-to-date" | "downloaded" | "error" | "disabled";
 	version: string | null;
 	revision: number;
+	/** The app's own version, when a shared server supplies this page. */
+	appVersion?: string;
 };
 
 export const APP_VERSION = process.env.LH_VERSION ?? "";
@@ -71,6 +73,7 @@ export function UpdateSettings({
 	const { state, failed } = useUpdateState();
 	const [checkFailed, setCheckFailed] = useState(false);
 	useEffect(() => setCheckFailed(false), [state]);
+	const appVersion = state?.appVersion;
 	const active = state !== null && state.status !== "disabled";
 	const busy = state?.status === "checking" || state?.status === "downloading";
 	const status = state?.status === "downloaded" ? updateStatusText(state)
@@ -84,12 +87,13 @@ export function UpdateSettings({
 	return (
 		<>
 			<SettingsRow
-				label={`Version ${version || "unknown"}`}
+				label={appVersion ? `App version ${appVersion}` : `Version ${version || "unknown"}`}
 				testid="row-version"
 				hint={
 					<>
 						{status && <span className="block" role="status" data-testid="update-status">{status}</span>}
 						{active && <span className="block">{MANUAL_UPDATE_HINT}</span>}
+						{appVersion && <span className="block" data-testid="server-version">Server version {version || "unknown"}</span>}
 						{releaseNotes && <a href={releaseNotes} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:text-foreground hover:underline" data-testid="release-notes">Release notes</a>}
 					</>
 				}

@@ -36,6 +36,7 @@ install_units "$target"
 install -m 0755 "$target/deploy/set-claude-token.sh" /usr/local/sbin/learnharness-claude-token
 install -m 0755 "$target/deploy/update-from-source.sh" /usr/local/sbin/learnharness-update
 install -m 0755 "$target/deploy/import-data.sh" /usr/local/sbin/learnharness-import
+install -m 0755 "$target/deploy/publish-app-update.sh" /usr/local/sbin/learnharness-publish-app
 
 previous=$(readlink "$root/current" || true)
 ln -sfn "releases/$version" "$root/current.new"

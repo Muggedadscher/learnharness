@@ -14,7 +14,11 @@ const mainFile = fileURLToPath(new URL("../electron/main.cjs", import.meta.url))
 const mainSource = readFileSync(mainFile, "utf8");
 const mainRequire = createRequire(mainFile);
 
-function fixture({ packaged = true, updaterMissing = false, feed = true, platform = "darwin", home = "/fixture/home" } = {}) {
+function fixture({ packaged = true, updaterMissing = false, feed = true, platform = "darwin", home = "/fixture/home", server = null as string | null, env = {} as Record<string, string> } = {}) {
+	let signIn: string | null = "token";
+	let serverSettings: unknown = { settings: null };
+	const cookieQueries: unknown[] = [];
+	const fetched: string[] = [];
 	let settings: string | Error = JSON.stringify({ version: 1, general: { autoUpdate: true } });
 	const settingsReads: string[] = [];
 	const order: string[] = [];
@@ -29,6 +33,10 @@ function fixture({ packaged = true, updaterMissing = false, feed = true, platfor
 		checks = 0;
 		autoDownload = false;
 		autoInstallOnAppQuit = false;
+		disableDifferentialDownload = false;
+		requestHeaders: Record<string, string> | null = null;
+		feedURL: unknown = null;
+		setFeedURL(value: unknown) { this.feedURL = JSON.parse(JSON.stringify(value)); }
 		result: object | null = { updateInfo: { version: "0.3.7" } };
 		failure: Error | null = null;
 		checkForUpdates() {
@@ -74,6 +82,8 @@ function fixture({ packaged = true, updaterMissing = false, feed = true, platfor
 		isPackaged: packaged,
 		name: "LearnHarness",
 		setName() {},
+		getVersion: () => "0.9.301",
+		commandLine: { appendSwitch() {} },
 		getPath: (name: string) => name === "home" ? home : userData,
 		setPath: (_: string, value: string) => { userData = value; },
 		requestSingleInstanceLock: () => false,
@@ -85,7 +95,9 @@ function fixture({ packaged = true, updaterMissing = false, feed = true, platfor
 		Menu: { buildFromTemplate: (value: typeof menu) => value, setApplicationMenu: (value: typeof menu) => { menu = value; } },
 		ipcMain: { on: (channel: string, fn: (event: unknown) => void) => listeners.set(channel, fn), handle: (channel: string, fn: (event: unknown) => unknown) => handles.set(channel, fn) },
 		nativeTheme: { shouldUseDarkColors: true, themeSource: "system", on() {} },
-		session: { defaultSession: { setPermissionRequestHandler() {}, setPermissionCheckHandler() {} } },
+		session: { defaultSession: { setPermissionRequestHandler() {}, setPermissionCheckHandler() {},
+			cookies: { get: async (query: unknown) => { cookieQueries.push(JSON.parse(JSON.stringify(query))); return signIn ? [{ name: "__Host-lh_session", value: signIn }] : []; } },
+			fetch: async (url: string) => { fetched.push(url); if (serverSettings instanceof Error) throw serverSettings; return { json: async () => serverSettings }; } } },
 	};
 	const context = createContext({
 		require: (id: string) => {
@@ -104,9 +116,10 @@ function fixture({ packaged = true, updaterMissing = false, feed = true, platfor
 					return settings;
 				}, mkdirSync() {}, appendFileSync() {}, existsSync: (file: string) => file !== "/fixture/resources/app-update.yml" || feed,
 			};
+			if (id === "../package.json" && server) return { version: "0.9.301", learnharnessServer: server };
 			return mainRequire(id);
 		},
-		process: { argv: [], env: { LH_DEV_URL: "http://127.0.0.1:9000" }, resourcesPath: "/fixture/resources", platform, on() {} },
+		process: { argv: [], env: server ? env : { LH_DEV_URL: "http://127.0.0.1:9000" }, resourcesPath: "/fixture/resources", platform, on() {} },
 		__dirname: path.dirname(mainFile), URL, AbortController,
 		setInterval: (callback: () => void, delay: number) => intervals.push({ callback, delay }),
 		setTimeout() {},
@@ -115,6 +128,10 @@ function fixture({ packaged = true, updaterMissing = false, feed = true, platfor
 	runInContext(mainSource, context, { filename: mainFile });
 	const run = (code: string) => runInContext(code, context);
 	return {
+		cookieQueries, fetched,
+		setSignIn: (value: string | null) => { signIn = value; },
+		setServerSettings: (value: unknown) => { serverSettings = value; },
+		settle: async (manual = false) => { run(`checkForUpdates({ manual: ${manual} })`); await new Promise(resolve => setImmediate(resolve)); },
 		run, updater, windows, intervals, handles, listeners, settingsReads, order, app,
 		setSettings: (value: unknown) => { settings = JSON.stringify(value); },
 		setSettingsFailure: (value: string | Error) => { settings = value; },
@@ -177,6 +194,48 @@ describe("automatic-update preference gate", () => {
 			assert.equal(f.state().status, "disabled");
 		});
 	}
+});
+
+describe("updates from the server a build names", () => {
+	const server = "https://learn.example.com";
+
+	it("asks that server only, with this app's own sign-in", async () => {
+		const f = fixture({ server }); f.run("setupAutoUpdater()"); await f.settle();
+		assert.deepEqual(f.updater.feedURL, { provider: "generic", url: `${server}/auth/app/` });
+		assert.equal(f.updater.disableDifferentialDownload, true);
+		assert.deepEqual(f.cookieQueries, [{ url: `${server}/auth/app/`, name: "__Host-lh_session" }]);
+		assert.deepEqual({ ...f.updater.requestHeaders }, { Cookie: "__Host-lh_session=token" });
+		assert.equal(f.updater.checks, 1);
+		assert.equal(f.state().appVersion, "0.9.301");
+		f.setSignIn("newer"); await f.settle();
+		assert.deepEqual({ ...f.updater.requestHeaders }, { Cookie: "__Host-lh_session=newer" }, "a later sign-in counts");
+	});
+
+	it("asks nothing while signed out; only a manual check says so", async () => {
+		const f = fixture({ server }); f.setSignIn(null); f.run("setupAutoUpdater()"); await f.settle();
+		assert.deepEqual([f.updater.checks, f.state().status], [0, "idle"]);
+		await f.settle(true);
+		assert.deepEqual([f.updater.checks, f.state().status], [0, "error"]);
+	});
+
+	it("follows the switch saved on the server; only an explicit OFF counts", async () => {
+		const f = fixture({ server }); f.run("setupAutoUpdater()");
+		f.setServerSettings({ settings: { general: { autoUpdate: false } } }); await f.settle();
+		assert.equal(f.updater.checks, 0);
+		await f.settle(true); assert.equal(f.updater.checks, 1);
+		for (const value of [{ settings: { general: {} } }, { error: "Please sign in again." }, null, new Error("offline")]) f.setServerSettings(value), await f.settle();
+		assert.equal(f.updater.checks, 5);
+		assert.ok(f.fetched.every(url => url === `${server}/api/settings`));
+		assert.equal(f.settingsReads.length, 0, "the local file is another LearnHarness's");
+	});
+
+	it("never sends the sign-in to a plain-HTTP server or to the test feed", async () => {
+		for (const f of [fixture({ server: "http://10.0.0.2:3000" }), fixture({ server, env: { LH_UPDATE_FEED: "http://127.0.0.1:8080/" } })]) {
+			f.run("setupAutoUpdater()"); f.run("checkForUpdates({ manual: true })"); await new Promise(resolve => setImmediate(resolve));
+			assert.equal(f.updater.requestHeaders, null);
+			assert.equal(f.cookieQueries.length, 0);
+		}
+	});
 });
 
 describe("status observation never controls the updater", () => {

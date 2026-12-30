@@ -86,17 +86,25 @@ npx electron-builder --mac dir --arm64 -c.mac.type=development -c.mac.notarize=f
 
 `dist/mac-arm64/LearnHarness.app` is meant for the Mac that built it. It has no update feed, so an official release never replaces it.
 
-For further Macs (Apple silicon), sign with a Developer ID Application certificate and let Apple notarize the app. `LH_NOTARY` is a keychain profile from `xcrun notarytool store-credentials`; the app then opens your server at first launch:
+### Further Macs, with updates
+
+For further Macs (Apple silicon), sign with a Developer ID Application certificate and let Apple notarize the app. `LH_NOTARY` is a keychain profile from `xcrun notarytool store-credentials`. The app opens your server at first launch and takes its updates from there:
 
 ```bash
-APPLE_KEYCHAIN_PROFILE=LH_NOTARY npx electron-builder --mac dir --arm64 \
-  -c.extraMetadata.learnharnessServer=https://learn.example.org
-xcrun stapler validate dist/mac-arm64/LearnHarness.app
-ditto -c -k --norsrc --noextattr --keepParent dist/mac-arm64/LearnHarness.app LearnHarness.zip
-unzip -Z1 LearnHarness.zip | grep -c '/\._'   # must print 0
+scripts/build-connected-mac.sh https://learn.example.org 0.9.301
 ```
 
-Without `--norsrc --noextattr` the zip carries a `._` file next to every file. Some Macs leave a few of them inside the unpacked app, and macOS then blocks it with "Apple could not verify" although it is notarized.
+The version must rise with every build. Take the LearnHarness release and add two digits for your own count: 0.9.3 gives 0.9.301, 0.9.302, …
+
+Install the first build by hand from the zip in `dist/connected-VERSION/publish`. For each later one, copy that folder to the server and run `/usr/local/sbin/learnharness-publish-app FOLDER` there. The Macs check at startup and every 24 hours, download, and install when the app quits; **Settings → General** has the button and the switch.
+
+What protects updates:
+
+- The files lie in `/opt/learnharness/app-updates`. Only root can write there, and the gateway hands them only to signed-in devices, over HTTPS (`/auth/app/`).
+- macOS (Squirrel.Mac) installs an update only if it carries the same Developer ID signature as the running app, and no lower version. The signing key is on your Mac, never on the server, so a broken-into server cannot install its own program.
+- `learnharness-publish-app` compares the checksum again and refuses a version that is not newer.
+
+The build script refuses a zip with a `._` file next to every file. Some Macs leave a few of them inside the unpacked app, and macOS then blocks it with "Apple could not verify" although it is notarized.
 
 ## iPhone
 

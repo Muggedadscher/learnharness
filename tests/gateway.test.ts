@@ -292,6 +292,41 @@ describe("sign-in gateway", () => {
 		assert.equal((await call("/api/chats", { cookie: answer.cookie!.replace("__Host-", ""), headers })).status, 401);
 	});
 
+	it("hands the Mac app's updates only to signed-in devices, and only those files", async () => {
+		const appUpdates = fs.mkdtempSync(path.join(tmpdir(), "lh-updates-"));
+		cleanups.push(() => fs.rmSync(appUpdates, { recursive: true, force: true }));
+		const zip = "LearnHarness-0.9.301-arm64-mac.zip", content = Buffer.alloc(300_000, 7);
+		fs.writeFileSync(path.join(appUpdates, zip), content);
+		fs.writeFileSync(path.join(appUpdates, "latest-mac.yml"), "version: 0.9.301\n");
+		fs.writeFileSync(path.join(appUpdates, "secret.txt"), "private");
+		fs.symlinkSync(path.join(appUpdates, "secret.txt"), path.join(appUpdates, "LearnHarness-0.9.302-arm64-mac.zip"));
+		fs.mkdirSync(path.join(appUpdates, "LearnHarness-0.9.303-arm64-mac.zip"));
+		await boot({ appUpdates });
+		const anna = await store.create("Anna", PASSWORD, { first: true });
+		await backend(anna);
+		for (const file of [zip, "latest-mac.yml", "secret.txt"]) {
+			const answer = await call(`/auth/app/${file}`);
+			assert.equal(answer.status, 401, file);
+			assert.deepEqual(JSON.parse(answer.body), { error: "Please sign in again." }, "the same answer whether or not the file exists");
+		}
+		const cookie = (await login("Anna")).cookie!;
+		assert.equal((await call("/auth/app/latest-mac.yml?noCache=1abc", { cookie })).body, "version: 0.9.301\n");
+		const download = await call(`/auth/app/${zip}`, { cookie });
+		assert.deepEqual([download.status, download.headers["content-length"], download.headers["cache-control"], download.headers["content-disposition"]], [200, "300000", "private, no-store", "attachment"]);
+		assert(Buffer.from(download.body).equals(content));
+		const head = await call(`/auth/app/${zip}`, { method: "HEAD", cookie });
+		assert.deepEqual([head.status, head.headers["content-length"], head.body], [200, "300000", ""]);
+		for (const bad of ["", ".", "secret.txt", "../secret.txt", "..%2Fsecret.txt", "%2e%2e/accounts.json", `x/${zip}`, `${zip}.bak`, `${zip}%00`, "latest.yml", "LearnHarness-0.9.302-arm64-mac.zip", "LearnHarness-0.9.303-arm64-mac.zip", "LearnHarness-0.9.304-arm64-mac.zip"]) {
+			const answer = await call(`/auth/app/${bad}`, { cookie });
+			assert.equal(answer.status, 404, bad);
+			assert(!answer.body.includes("private"), bad);
+		}
+		for (const method of ["POST", "PUT", "DELETE"]) assert.notEqual((await call(`/auth/app/${zip}`, { method, cookie, headers: { Origin: `http://127.0.0.1:${port}` } })).status, 200, method);
+		assert(fs.readFileSync(path.join(appUpdates, zip)).equals(content));
+		await post("/auth/logout", cookie);
+		assert.equal((await call(`/auth/app/${zip}`, { cookie })).status, 401);
+	});
+
 	it("offers setup only to the home network", async () => {
 		await boot({ trustedProxies: new Set(["127.0.0.1"]) });
 		assert.equal((await call("/auth/setup", { headers: { "X-Forwarded-For": "203.0.113.7" } })).status, 403);

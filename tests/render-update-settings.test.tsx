@@ -106,6 +106,13 @@ describe("General update rows", () => {
 		assert.ok(!html.includes(MANUAL_UPDATE_HINT)); assert.ok(!html.includes("update-status"));
 	});
 
+	it("with a shared server, names the app's own version and the server's", async () => {
+		bridge(state({ appVersion: "0.9.301" })); const host = await mount(<UpdateSettings {...props} />);
+		assert.ok(host.textContent!.includes("App version 0.9.301"));
+		assert.equal(q(host, "server-version")!.textContent, "Server version 0.3.7");
+		assert.equal(q(host, "release-notes")!.getAttribute("href"), `${props.homepage}/releases/tag/v0.3.7`);
+	});
+
 	it("unpackaged/unavailable updater shows the version-only surface", async () => {
 		const b = bridge(state({ status: "disabled" })); const host = await mount(<UpdateSettings {...props} />);
 		assert.ok(q(host, "row-version")); assert.equal(q(host, "update-check"), null);

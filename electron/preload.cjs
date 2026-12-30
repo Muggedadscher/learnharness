@@ -19,7 +19,7 @@
  *
  *   window.lh.onUpdateStatus(cb) / window.lh.installUpdate() — the
  *   auto-update channel (Wave C, 2026-10-10): "lh:update-status" pushes
- *   {status, version, revision} on updater events; installUpdate asks main
+ *   {status, version, revision, appVersion?} on updater events; installUpdate asks main
  *   to kill the server and quit-and-install. getUpdateState retrieves the
  *   snapshot for a late subscriber; checkForUpdates requests a manual
  *   check (including download/install-on-quit, even with automatic checks OFF).

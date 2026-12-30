@@ -16,6 +16,7 @@ const server = createGateway({
 	store, instances, openCloud,
 	trustedProxies: new Set(list(process.env.LH_TRUSTED_PROXIES)),
 	httpsOnly: process.env.LH_HTTPS_ONLY === "1",
+	appUpdates: "/opt/learnharness/app-updates",
 });
 const port = Number(process.env.LH_GATEWAY_PORT ?? 3000);
 server.listen(port, process.env.LH_GATEWAY_HOST ?? "0.0.0.0", () => console.log(`gateway listening on ${port}, ${store.list().length} accounts`));

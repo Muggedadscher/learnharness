@@ -26,6 +26,7 @@ export const INSTRUCTIONS: Record<Family, string> = {
     "Explicitly load the packages required by the diagram: \\usepackage{tikz}, \\usepackage{circuitikz}, \\usepackage{tikz-cd}, or \\usepackage{pgfplots}. For labels using \\text{...} or aligned equations, also load \\usepackage{amsmath}. Declare needed TikZ libraries with \\usetikzlibrary in the preamble.",
     "Place the tikzpicture, circuitikz, or tikzcd environment directly inside document. Do not wrap the diagram in \\[...\\], $$...$$, or an equation environment. Use $...$ for math in TikZ node labels; tikzcd cells already use math mode.",
     "The bundled PGFPlots version is 1.16. For plots, put \\pgfplotsset{compat=1.16} in the preamble; do not request 1.18 or another newer version.",
+    "For a euro sign in labels, write \\euro{} or €; both are built in. Do not load eurosym, marvosym, or textcomp: the engine does not include them.",
     "Write explanations outside the block. Author notation, not raw SVG, JavaScript, or external resources.",
   ].join("\n\n"),
 };

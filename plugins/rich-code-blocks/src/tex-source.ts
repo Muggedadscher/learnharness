@@ -7,6 +7,12 @@ const VERBATIM_ENVIRONMENTS = ["verbatim", "verbatim*", "Verbatim", "lstlisting"
 const TEX_PRIMITIVES = ["catcode", "def", "gdef", "edef", "xdef", "let", "futurelet", "csname", "string", "verb", "begingroup", "bgroup"];
 const TEX_DECLARATIONS = ["newcommand", "renewcommand", "providecommand", "DeclareRobustCommand"];
 const TIKZ_PREAMBLE_COMMANDS = ["usetikzlibrary", "usepgfplotslibrary", "tikzset", "pgfplotsset", "tikzcdset", "ctikzset"];
+// The bundled engine ships no euro package or glyph (TS1 fonts, eurosym,
+// marvosym), so \euro is undefined and \texteuro or a typed € need a missing
+// font. Draw the sign from the current text font instead. One line, so TeX's
+// line numbers stay right; an author's own \euro definition wins.
+const EURO_USE = /\\(?:text)?euro(?![a-zA-Z@])|€/;
+const EURO_FALLBACK = String.raw`\DeclareRobustCommand{\texteuro}{{\mbox{\rlap{\kern-.07em\raise.08ex\hbox{=}}C}}}\providecommand{\euro}{\texteuro}`;
 type Span = { start: number; end: number };
 
 export function prepareTexSource(source: string): string {
@@ -82,7 +88,8 @@ export function prepareTexSource(source: string): string {
     // mathtools keeps its options. Requiring an already loaded package with no
     // options is harmless. No extra newline means no diagnostic line drift.
     const opening = documentEnd === undefined ? "" : "\\begin{document}";
-    prepared = prepared.slice(0, documentStart) + "\\usepackage{amsmath}" + opening + prepared.slice(documentStart);
+    const euro = EURO_USE.test(source) ? EURO_FALLBACK : "";
+    prepared = prepared.slice(0, documentStart) + "\\usepackage{amsmath}" + euro + opening + prepared.slice(documentStart);
   }
   for (const { start, end } of removals.reverse()) {
     prepared = prepared.slice(0, start) + source.slice(start, end).replace(/[^\r\n]/g, " ") + prepared.slice(end);

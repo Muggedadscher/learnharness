@@ -180,6 +180,8 @@ Place the diagram environment directly inside `document`, without an outer
 `\[...\]`, `$$...$$`, or `equation` wrapper. TikZ node labels can use `$...$`;
 `tikzcd` cells already use math mode. The bundled PGFPlots version is **1.16**:
 use `\pgfplotsset{compat=1.16}`, not `compat=1.18` or a newer version.
+For a euro sign, write `\euro{}`, `\texteuro{}` or `€` without loading a package:
+`eurosym`, `marvosym` and `textcomp` are not bundled.
 These requirements are also included in the prober/teacher/practice system
 instructions when technical diagrams are enabled. Upstream also includes supporting
 math/array/3D/chemfig packages, but those are not additional advertised families.
@@ -192,7 +194,9 @@ The renderer makes a compilation-only copy of each complete TikZ block. In a
 literal preamble it removes redundant top-level `\documentclass` and
 `\documentstyle` declarations (the fixed standalone wrapper still owns layout)
 and supplies `amsmath` immediately before `\begin{document}`. Loading it after
-authored packages preserves explicit package options. Without an explicit
+authored packages preserves explicit package options. When the block uses a euro
+sign, the copy also defines `\texteuro` (and `\euro`, unless the author defined it)
+from bundled glyphs, because the engine has no euro font. Without an explicit
 `document`, the copy wraps one complete top-level `tikzpicture`, `tikzcd`, or
 `circuitikz` in `document` and supplies `amsmath` without adding line breaks.
 This only applies when the diagram has no surrounding content except whitespace,

@@ -13,6 +13,22 @@ test("compilation supplies amsmath after authored packages, preserving original 
   }
 });
 
+test("a used euro sign gets a definition after authored packages, without changing other sources or line numbers", () => {
+  const definition = String.raw`\DeclareRobustCommand{\texteuro}{{\mbox{\rlap{\kern-.07em\raise.08ex\hbox{=}}C}}}\providecommand{\euro}{\texteuro}`;
+  const preamble = String.raw`\usepackage{tikz}` + "\n";
+  const diagram = (label: string) => String.raw`\begin{tikzpicture}` + "\n" + `\\node {${label}};` + "\n" + String.raw`\end{tikzpicture}`;
+  for (const label of [String.raw`\euro{}`, String.raw`\euro`, String.raw`\texteuro{}`, String.raw`10\euro5`, "10 €"]) {
+    const document = "\\begin{document}\n" + diagram(label) + "\n\\end{document}";
+    const prepared = prepareTexSource(preamble + document);
+    assert.equal(prepared, preamble + amsmath + definition + document);
+    assert.equal(prepared.split("\n").length, (preamble + document).split("\n").length);
+    assert.equal(prepareTexSource(preamble + diagram(label)), preamble + amsmath + definition + "\\begin{document}" + diagram(label) + "\\end{document}");
+  }
+  for (const label of ["10 EUR", String.raw`\eurozone`, String.raw`\texteuros`]) {
+    assert.equal(prepareTexSource(preamble + diagram(label)), preamble + amsmath + "\\begin{document}" + diagram(label) + "\\end{document}");
+  }
+});
+
 test("a single complete top-level TikZ environment without a document gets a compilation wrapper", () => {
   const preamble = String.raw`\usepackage{tikz}` + "\n" + String.raw`\usepackage{pgfplots}` + "\n" + String.raw`\pgfplotsset{compat=1.16}` + "\n";
   for (const environment of [

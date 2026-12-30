@@ -408,6 +408,17 @@ C \arrow[r,"k"'] & D
 \end{tikzpicture}
 \end{document}`;
   const healingProof = [];
+  // The engine has no euro font: every spelling is drawn as "=" over "C",
+  // and an author's own \euro definition stays in charge.
+  for (const [id, source, text] of [
+    ['euro-labels', String.raw`\usepackage{tikz}\begin{document}\begin{tikzpicture}\draw[->] (0,0)--(0,2) node[above]{\small \euro{}};\foreach \p in {5 €,10 €} \node at (1,0) {\p};\node at (2,1) {\textbf{\texteuro} $x_\euro=2\,\text{€}$};\end{tikzpicture}\end{document}`, '=C5=C10=C=Cx=C=2=C'],
+    ['euro-authored', String.raw`\usepackage{tikz}\newcommand{\euro}{EUR}\begin{document}\begin{tikzpicture}\draw (0,0)--(1,1) node {\euro};\end{tikzpicture}\end{document}`, 'EUR'],
+  ]) {
+    const result = await render(id, 'tikz', source);
+    assert.ok(result.svg && result.paths > 0, `${id}: ${JSON.stringify(result)}`);
+    assert.equal(result.text, text);
+    healingProof.push({ id, result });
+  }
   for (const [id, source] of [
     ['free-body-missing-amsmath', freeBody],
     ['free-body-explicit-amsmath', '\\usepackage{amsmath}\n' + freeBody],
